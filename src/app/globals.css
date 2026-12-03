@@ -1,0 +1,20 @@
+@import "tailwindcss";
+
+:root { --ink: #102a24; --teal: #087f6a; --mist: #f5f8f7; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--mist); color: var(--ink); font-family: Arial, Helvetica, sans-serif; }
+button, input, select { font: inherit; }
+
+.input {
+  width: 100%;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  padding: 0.625rem 0.75rem;
+  outline: none;
+  font-weight: 400;
+}
+
+.input:focus {
+  border-color: #087f6a;
+  box-shadow: 0 0 0 3px #dff5ee;
+}
