@@ -107,6 +107,7 @@ export function Financeiro({ partners, accounts, company, catalogos, podeConsult
       <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <h1 className="text-3xl font-bold">Contas a pagar e a receber</h1>
         <div className="flex flex-wrap gap-2">
+          <Link href="/financeiro/painel" className={quiet}>Painel gerencial</Link>
           <Link href="/financeiro/relatorios" className={quiet}>Relatórios</Link>
           <Link href="/financeiro/adquirentes" className={quiet}>Adquirentes</Link>
           <Link href="/financeiro/caixa" className={quiet}>Transferências</Link>
