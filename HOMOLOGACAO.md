@@ -9,3 +9,11 @@ Use uma cópia independente, sem arquivos de ambiente do piloto. Não inicie o s
 Cada execução usa duas instâncias temporárias independentes do PostgreSQL via PGlite. A identidade do Supabase é simulada com uma tabela vazia e função que retorna nulo. O teste confere as quantidades de objetos da revisão 899e4a3 e o cadastro fictício isolado de cada base. Ajuste as contagens ao aprovar alterações de estrutura. As bases são descartadas ao final.
 
 O relatório não comprova isolamento multiempresa em um banco compartilhado, autenticação, permissões efetivas, disponibilidade de integrações ou operação de ponta a ponta. Para homologação no Supabase, criar um projeto independente com permissões, autenticação e dados sintéticos próprios. Não usar o SQL de teste como implantação na nuvem.
+
+## Aplicação local conectada à homologação Supabase
+
+Na pasta independente use .env.local com NEXT_PUBLIC_AQUA_AMBIENTE=homologacao e as variáveis NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY do projeto AquaERP-Homologacao. A validação do Next verifica o endereço quando o marcador está ativo. Não use credenciais de produção. Não habilite backup, expedição ou chave administrativa neste ambiente.
+
+Use npm run dev:hml para desenvolver na porta 3101 quando livre. O painel estrutural temporário continua separado na porta 3100. A autenticação exige um usuário exclusivo de teste autorizado. A primeira ativação administrativa permanece pendente.
+
+O arquivo supabase/teste-homologacao.sql confere a estrutura sem gravar. O gerador scripts/gerar-estrutura-hml.mjs só prepara uma instalação inicial, já realizada nesta instância. Usa .homologacao/cloud.sql extraído com pg_restore --schema-only --no-owner -n public -n private, com privilégios. A saída local instalar.txt é para revisão em base vazia. Não execute novamente no banco instalado. Não inclui dados, catálogos iniciais ou usuários do piloto.
