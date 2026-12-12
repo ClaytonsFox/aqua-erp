@@ -17,3 +17,13 @@ Na pasta independente use .env.local com NEXT_PUBLIC_AQUA_AMBIENTE=homologacao e
 Use npm run dev:hml para desenvolver na porta 3101 quando livre. O painel estrutural temporário continua separado na porta 3100. A autenticação exige um usuário exclusivo de teste autorizado. A primeira ativação administrativa permanece pendente.
 
 O arquivo supabase/teste-homologacao.sql confere a estrutura sem gravar. O gerador scripts/gerar-estrutura-hml.mjs só prepara uma instalação inicial, já realizada nesta instância. Usa .homologacao/cloud.sql extraído com pg_restore --schema-only --no-owner -n public -n private, com privilégios. A saída local instalar.txt é para revisão em base vazia. Não execute novamente no banco instalado. Não inclui dados, catálogos iniciais ou usuários do piloto.
+
+## Fase 3 — estrutura multiempresa
+
+A migração 20270117 é exclusiva da homologação vazia, com um administrador ativo. Executar uma única vez. O administrador recebe vínculos com o cadastro original e a empresa fictícia B. Ambas usam o plano de teste sem cobrança.
+
+Em Minha empresa, alterne entre os códigos e confira a validade de 7 e 15 dias. A troca descarta edições ainda não salvas e só afeta o painel de parâmetros. O formulário de emitente continua associado ao cadastro original.
+
+Os contadores privados ainda não alimentam documentos. Antes de liberar outras empresas ou usuários, isolar os módulos operacionais, as funções SQL, relatórios e exportações por empresa. O login ainda é global.
+
+Para validar localmente, disponibilize em `.homologacao/base.sql` o esquema sem dados da Fase 2 e execute `node scripts/validar-multiempresa.mjs`. O teste usa PGlite em memória e usuários fictícios.
