@@ -1,3 +1,4 @@
+import { lerEmpresa } from "@/lib/empresa";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { Sidebar } from "@/components/sidebar";
@@ -36,7 +37,7 @@ export default async function DashboardPage({ searchParams }: {
   const period = periods.find(value => value === requested) ?? "mes";
   const now = new Date();
   const today = new Intl.DateTimeFormat("pt-BR", { dateStyle: "full", timeZone: "America/Sao_Paulo" }).format(now);
-  const { data, errors } = await dashboardMetrics(db, roles, period, now);
+  const [{ data, errors }, { data: empresa }] = await Promise.all([dashboardMetrics(db, roles, period, now), lerEmpresa(db)]);
 
   return <div className="flex min-h-screen flex-col xl:flex-row">
     <div className="hidden xl:block"><Sidebar perfil={profile} /></div>
@@ -44,6 +45,6 @@ export default async function DashboardPage({ searchParams }: {
       <summary className="cursor-pointer px-4 py-3 font-medium">Menu AquaERP</summary>
       <Sidebar perfil={profile} compact />
     </details>
-    <Dashboard userId={user.id} name={profile.nome} today={today} roles={roles} period={period} data={data} errors={errors} actions={actions} />
+    <Dashboard userId={user.id} name={profile.nome} today={today} empresa={empresa?.nome_fantasia?.trim() || empresa?.razao_social?.trim() || "AquaERP"} roles={roles} period={period} data={data} errors={errors} actions={actions} />
   </div>;
 }

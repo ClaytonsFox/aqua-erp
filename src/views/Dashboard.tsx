@@ -39,8 +39,8 @@ function Card({ item, widget, editing, onHide }: {
   );
 }
 
-export function Dashboard({ userId, name, today, roles, period, data, errors, actions }: {
-  userId: string; name: string; today: string; roles: DashboardRole[]; period: Period;
+export function Dashboard({ userId, name, today, empresa, roles, period, data, errors, actions }: {
+  userId: string; name: string; today: string; empresa: string; roles: DashboardRole[]; period: Period;
   data: DashboardData; errors: string[]; actions: { href: string; label: string }[];
 }) {
   const router = useRouter();
@@ -62,7 +62,7 @@ export function Dashboard({ userId, name, today, roles, period, data, errors, ac
         <div>
           <h1 className="text-2xl font-bold sm:text-3xl">Bom trabalho, {name}!</h1>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-slate-600">
-            <span>{today}</span><span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-900">Matriz - Piscicultura Piracema</span>
+            <span>{today}</span><span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-900">{empresa}</span>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
