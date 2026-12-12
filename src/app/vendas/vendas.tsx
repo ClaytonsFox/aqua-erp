@@ -1,4 +1,5 @@
 "use client";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ChartColumnIncreasing } from "lucide-react";
 import { hojeFinanceiro } from "@/lib/financeiro";
@@ -224,7 +225,37 @@ export function Vendas({ clients, products, initialSales, pagosCartao, acquirers
      setSaving(false);
    }
  }
- async function cancel(sale:Sale){if(!window.confirm(`Cancelar a venda #${sale.numero}? O estoque será estornado e títulos pendentes serão cancelados.`))return;const {error:dbError}=await createClient().from("vendas").update({status:"cancelada"}).eq("id",sale.id);if(dbError){setError(dbError.message);return}setSales(all=>all.map(s=>s.id===sale.id?{...s,status:"cancelada"}:s))}
+ const [alvo,setAlvo]=useState<Sale|null>(null)
+ const [processando,setProcessando]=useState(false)
+ const [falha,setFalha]=useState("")
+ const [aviso,setAviso]=useState("")
+ const router=useRouter()
+ function cancel(sale:Sale){
+   setAlvo(sale)
+   setFalha("")
+   setAviso("")
+   setError("")
+ }
+ async function concluirCancelamento(event:FormEvent<HTMLFormElement>){
+   event.preventDefault()
+   if(!alvo || processando)return
+   const dados=new FormData(event.currentTarget)
+   setProcessando(true)
+   setFalha("")
+   try{
+     const {error:falhou}=await createClient().rpc("cancelar_venda_integral",{
+       p_venda:alvo.id,p_total:alvo.total,p_motivo:String(dados.get("motivo")).trim(),
+       p_devolucao:dados.get("operacao")==="devolucao",p_protocolo:dados.get("protocolo")
+     })
+     if(falhou){setFalha(falhou.message);return}
+     setSales(all=>all.map(s=>s.id===alvo.id?{...s,status:"cancelada"}:s))
+     setAviso(`Venda #${alvo.numero} cancelada. Estoque, títulos pendentes e DRE atualizados.`)
+     setAlvo(null)
+     router.refresh()
+   }catch{
+     setFalha("Não foi possível verificar o resultado. Atualize o histórico antes de tentar novamente.")
+   }finally{setProcessando(false)}
+ }
  async function viewReceipt(sale: Sale) {
    setLoadingReceipt(true);
    setError("");
@@ -237,7 +268,33 @@ export function Vendas({ clients, products, initialSales, pagosCartao, acquirers
      setLoadingReceipt(false);
    }
  }
- return <><div className="mb-8 flex flex-col justify-between gap-4 md:flex-row md:items-end"><div><p className="text-sm font-semibold uppercase tracking-[.16em] text-[#087f6a]">Comercial</p><h1 className="mt-1 text-3xl font-bold">Vendas</h1><p className="mt-2 text-slate-500">Orçamentos, pedidos confirmados e recebimentos integrados.</p></div><div className="flex flex-wrap items-center gap-2"><Link href="/vendas/relatorios" className="btn"><ChartColumnIncreasing size={18} aria-hidden="true"/>Relatórios</Link><div className="flex flex-wrap gap-1 rounded-xl bg-white p-1 shadow-sm"><button onClick={()=>setTab("new")} className="btn" aria-pressed={tab==="new"}>Nova venda</button><button onClick={()=>setTab("history")} className="btn" aria-pressed={tab==="history"}>Histórico</button></div></div></div>{(error || productsError) && <p role="alert" className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">
+ return <>{aviso && tab==="history" && <p role="status" className="mb-4 rounded-xl bg-teal-50 p-4 text-teal-900">{aviso}</p>}
+ {alvo && <dialog aria-labelledby="titulo-cancelamento" className="m-auto w-[94%] max-w-lg rounded-2xl p-6 text-slate-900 backdrop:bg-black/40"
+   ref={el=>{if(el && !el.open)el.showModal()}}
+   onCancel={e=>{e.preventDefault();if(!processando)setAlvo(null)}}>
+   <form onSubmit={concluirCancelamento} className="grid gap-4 text-sm">
+     <h2 id="titulo-cancelamento" className="text-lg font-bold">Venda #{alvo.numero} · {money(alvo.total)}</h2>
+     <Field label="Operação">
+       <select required name="operacao" defaultValue="" className="input">
+         <option value="" disabled>Selecione</option>
+         <option value="cancelamento">Cancelar pedido sem entrega</option>
+         <option value="devolucao">Registrar devolução integral recebida</option>
+       </select>
+     </Field>
+     <p>Todos os itens voltarão ao estoque. Os títulos pendentes serão cancelados e a DRE será ajustada. Baixas e conciliações ativas bloqueiam a operação.</p>
+     {pagosCartao.includes(alvo.id) && <>
+       <p className="rounded-xl bg-amber-50 p-3 text-amber-950">O AquaERP não envia o reembolso à operadora. Só confirme se o estorno integral já foi realizado e conferido no Financeiro.</p>
+       <Field label="Protocolo do estorno na operadora"><input required name="protocolo" maxLength={120} className="input"/></Field>
+     </>}
+     <Field label="Motivo"><textarea required name="motivo" maxLength={500} className="input" rows={2}/></Field>
+     {falha && <p role="alert" className="text-red-700">{falha}</p>}
+     <div className="flex justify-end gap-2">
+       <button className="btn" type="button" disabled={processando} onClick={()=>setAlvo(null)}>Voltar</button>
+       <button className="rounded-xl bg-red-700 px-4 py-2 font-semibold text-white" disabled={processando}>{processando?"Processando…":"Confirmar cancelamento"}</button>
+     </div>
+   </form>
+ </dialog>}
+ <div className="mb-8 flex flex-col justify-between gap-4 md:flex-row md:items-end"><div><p className="text-sm font-semibold uppercase tracking-[.16em] text-[#087f6a]">Comercial</p><h1 className="mt-1 text-3xl font-bold">Vendas</h1><p className="mt-2 text-slate-500">Orçamentos, pedidos confirmados e recebimentos integrados.</p></div><div className="flex flex-wrap items-center gap-2"><Link href="/vendas/relatorios" className="btn"><ChartColumnIncreasing size={18} aria-hidden="true"/>Relatórios</Link><div className="flex flex-wrap gap-1 rounded-xl bg-white p-1 shadow-sm"><button onClick={()=>setTab("new")} className="btn" aria-pressed={tab==="new"}>Nova venda</button><button onClick={()=>setTab("history")} className="btn" aria-pressed={tab==="history"}>Histórico</button></div></div></div>{(error || productsError) && <p role="alert" className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">
    {error || `Falha ao carregar produtos e faixas: ${productsError}`}
  </p>}{tab==="new" && revisao && <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-teal-50 p-4"><p><strong>Editando venda #{revisao.venda.numero}.</strong> Ao confirmar, o ERP gera uma venda revisada com novo número e estorna a original.</p><button type="button" className="btn" disabled={saving} onClick={()=>{setRevisao(undefined);setTab("history");setItems([]);setClientId("");setClientSearch("");setStatus("orcamento");setFrete("");setNote("");setAllowNegative(false);setAdvance(false);setCondition("a_vista");setInstallments("2");setAcquirerId("");setValidity("");setError("");}}>Descartar revisão</button></div>}{tab==="new"?<form onSubmit={saveSale} className="grid gap-6 xl:grid-cols-[1fr_.8fr]"><section className="space-y-6"><div className="rounded-2xl bg-white p-6 shadow-sm"><h2 className="font-bold">Dados da venda</h2><div className="mt-5 grid gap-5 md:grid-cols-2"><Field label="Cliente"><input required list="clients" value={clientSearch} onChange={e=>pickClient(e.target.value)} placeholder="Busque um cliente ativo" className="input"/><datalist id="clients">{clients.map(c=><option key={c.id} value={c.nome_razao_social}/>)}</datalist></Field><Field label="Data da venda"><input required type="date" disabled={!!revisao} value={date} onChange={e=>setDate(e.target.value)} className="input"/></Field><Field label="Condição de pagamento"><select value={condition} onChange={e=>{setCondition(e.target.value);setAdvance(false);setAcquirerId("")}} className="input">{payment.map(p=><option key={p.value} value={p.value}>{p.label}</option>)}</select></Field>{condition==="cartao_credito_parcelado"&&<Field label="Quantidade de parcelas"><select value={installments} onChange={e=>setInstallments(e.target.value)} className="input">{Array.from({length:11},(_,i)=>i+2).map(n=><option key={n} value={n}>{n}x</option>)}</select></Field>}{isCard && <div>
   <Field label="Adquirente">
@@ -342,4 +399,4 @@ function IndicadorAtacado({ cotacao, quantidade, unidade }: {
   </div>;
 }
 
-function History({sales,pagosCartao,filterText,setFilterText,filterStatus,setFilterStatus,filterDate,setFilterDate,cancel,receipt,edit}:{sales:Sale[];pagosCartao:string[];filterText:string;setFilterText:(v:string)=>void;filterStatus:string;setFilterStatus:(v:string)=>void;filterDate:string;setFilterDate:(v:string)=>void;cancel:(s:Sale)=>void;receipt:(s:Sale)=>void;edit:(s:Sale)=>void}){return <><section className="rounded-2xl bg-white p-4 shadow-sm"><div className="grid gap-3 md:grid-cols-3"><label className="relative"><Search className="absolute left-3 top-3 text-slate-400" size={18}/><input value={filterText} onChange={e=>setFilterText(e.target.value)} placeholder="Cliente ou número" className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-3 outline-none"/></label><select value={filterStatus} onChange={e=>setFilterStatus(e.target.value)} className="input"><option value="todos">Todos os status</option><option value="orcamento">Orçamentos</option><option value="pedido_confirmado">Pedidos confirmados</option><option value="cancelada">Cancelados</option></select><input type="date" value={filterDate} onChange={e=>setFilterDate(e.target.value)} className="input"/></div></section><section className="mt-5 overflow-hidden rounded-2xl bg-white shadow-sm"><div className="overflow-x-auto"><table className="w-full min-w-[850px] text-left text-sm"><thead className="border-b bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-6 py-4">Venda</th><th className="px-6 py-4">Cliente</th><th className="px-6 py-4">Data</th><th className="px-6 py-4">Pagamento</th><th className="px-6 py-4">Total</th><th className="px-6 py-4">Status</th><th className="px-6 py-4 text-right">Ações</th></tr></thead><tbody>{sales.map(s=><tr key={s.id} className="border-b border-slate-100 last:border-0"><td className="px-6 py-4 font-bold">#{s.numero}</td><td className="px-6 py-4">{clientName(s)||"—"}</td><td className="px-6 py-4">{new Date(`${s.data_venda}T12:00:00`).toLocaleDateString("pt-BR")}</td><td className="px-6 py-4 text-slate-600">{rotuloPagamento(s.condicao_pagamento)}</td><td className="px-6 py-4 font-semibold">{money(s.total)}</td><td className="px-6 py-4"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${statusClass[s.status]}`}>{statusLabel[s.status]}</span>{s.status==="pedido_confirmado"&&s.adquirente_id&&<div className="mt-1 text-xs">{pagosCartao.includes(s.id)?"Pago no cartão":"Cartão aguardando confirmação"}</div>}</td><td className="px-6 py-4"><div className="flex justify-end gap-1"><button onClick={()=>receipt(s)} title="Visualizar comprovante da venda" className="btn btn-icon"><FileText size={18}/></button>{s.status==="pedido_confirmado"&&!pagosCartao.includes(s.id)&&<button type="button" onClick={()=>edit(s)} className="btn">Editar venda</button>}{s.status==="pedido_confirmado"&&<button onClick={()=>cancel(s)} title="Cancelar venda" className="btn btn-icon btn-icon-danger"><X size={18}/></button>}</div></td></tr>)}{!sales.length&&<tr><td colSpan={7} className="px-6 py-14 text-center text-slate-500">Nenhuma venda encontrada.</td></tr>}</tbody></table></div></section></>}
+function History({sales,pagosCartao,filterText,setFilterText,filterStatus,setFilterStatus,filterDate,setFilterDate,cancel,receipt,edit}:{sales:Sale[];pagosCartao:string[];filterText:string;setFilterText:(v:string)=>void;filterStatus:string;setFilterStatus:(v:string)=>void;filterDate:string;setFilterDate:(v:string)=>void;cancel:(s:Sale)=>void;receipt:(s:Sale)=>void;edit:(s:Sale)=>void}){return <><section className="rounded-2xl bg-white p-4 shadow-sm"><div className="grid gap-3 md:grid-cols-3"><label className="relative"><Search className="absolute left-3 top-3 text-slate-400" size={18}/><input value={filterText} onChange={e=>setFilterText(e.target.value)} placeholder="Cliente ou número" className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-3 outline-none"/></label><select value={filterStatus} onChange={e=>setFilterStatus(e.target.value)} className="input"><option value="todos">Todos os status</option><option value="orcamento">Orçamentos</option><option value="pedido_confirmado">Pedidos confirmados</option><option value="cancelada">Cancelados</option></select><input type="date" value={filterDate} onChange={e=>setFilterDate(e.target.value)} className="input"/></div></section><section className="mt-5 overflow-hidden rounded-2xl bg-white shadow-sm"><div className="overflow-x-auto"><table className="w-full min-w-[850px] text-left text-sm"><thead className="border-b bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-6 py-4">Venda</th><th className="px-6 py-4">Cliente</th><th className="px-6 py-4">Data</th><th className="px-6 py-4">Pagamento</th><th className="px-6 py-4">Total</th><th className="px-6 py-4">Status</th><th className="px-6 py-4 text-right">Ações</th></tr></thead><tbody>{sales.map(s=><tr key={s.id} className="border-b border-slate-100 last:border-0"><td className="px-6 py-4 font-bold">#{s.numero}</td><td className="px-6 py-4">{clientName(s)||"—"}</td><td className="px-6 py-4">{new Date(`${s.data_venda}T12:00:00`).toLocaleDateString("pt-BR")}</td><td className="px-6 py-4 text-slate-600">{rotuloPagamento(s.condicao_pagamento)}</td><td className="px-6 py-4 font-semibold">{money(s.total)}</td><td className="px-6 py-4"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${statusClass[s.status]}`}>{statusLabel[s.status]}</span>{s.status==="pedido_confirmado"&&s.adquirente_id&&<div className="mt-1 text-xs">{pagosCartao.includes(s.id)?"Pago no cartão":"Cartão aguardando confirmação"}</div>}</td><td className="px-6 py-4"><div className="flex justify-end gap-1"><button onClick={()=>receipt(s)} title="Visualizar comprovante da venda" className="btn btn-icon"><FileText size={18}/></button>{s.status==="pedido_confirmado"&&!pagosCartao.includes(s.id)&&<button type="button" onClick={()=>edit(s)} className="btn">Editar venda</button>}{s.status==="pedido_confirmado"&&<button onClick={()=>cancel(s)} title="Cancelar venda ou registrar devolução integral" className="btn btn-icon btn-icon-danger"><X size={18}/></button>}</div></td></tr>)}{!sales.length&&<tr><td colSpan={7} className="px-6 py-14 text-center text-slate-500">Nenhuma venda encontrada.</td></tr>}</tbody></table></div></section></>}
