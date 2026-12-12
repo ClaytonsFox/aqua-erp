@@ -20,7 +20,7 @@ export const notas: Record<Aba, string> = {
   resumo: "A conversão é a proporção de pedidos confirmados entre pedidos confirmados e orçamentos em aberto no recorte. Cancelamentos ficam em um indicador separado.",
   analitico: "Os totais do rodapé abrangem todas as linhas filtradas. O total de pedidos confirmados é mostrado separadamente.",
   clientes: "A última compra considera todo o histórico de pedidos confirmados. O volume é separado por unidade. A classe A vai até o cliente que cruza 80% do faturamento e a B até o que cruza 95%.",
-  mix: "O custo estimado usa o custo médio atual. O preço médio e a margem usam a receita líquida dos descontos dos itens.",
+  mix: "A margem histórica usa o CMV da DRE e a receita com frete e descontos. Sem custo registrado, a margem fica em branco. O preço médio exclui frete. A simulação usa o custo médio atual.",
   pagamentos: "O faturamento por condição considera pedidos confirmados. A lista reúne orçamentos ainda nesse status, inclusive vencidos.",
 };
 
@@ -30,7 +30,7 @@ type Resumo = {
 };
 type Analitico = {
   numero: number; data: string; cliente: string; cidade: string | null; uf: string | null;
-  itens: string; pagamento: string; desconto: number; total: number; status: string; vendedor: string | null;
+  itens: string; pagamento: string; desconto: number; frete: number; total: number; status: string; vendedor: string | null;
 };
 type Ranking = {
   classe: string; cliente: string; cidade: string | null; uf: string | null; pedidos: number; receita: number;
@@ -38,7 +38,7 @@ type Ranking = {
 };
 type Mix = {
   produto: string; categoria: string; unidade: string; quantidade: number; preco_medio: number;
-  faturamento_bruto: number; faturamento_liquido: number; custo: number; margem: number; margem_percentual: number | null;
+  faturamento_bruto: number; faturamento_liquido: number; custo: number|null; margem: number|null; custo_atual:number; margem_atual:number; margem_percentual: number | null;
 };
 type Pagamento = { pagamento: string; pedidos: number; faturamento: number; participacao: number };
 type Orcamento = {
@@ -50,7 +50,7 @@ export type Dados = {
   resumo: Resumo | null;
   evolucao: { data: string; faturamento: number }[];
   linhas: unknown[];
-  totais: { desconto: number; total: number; confirmado: number } | null;
+  totais: { desconto: number; frete: number; total: number; confirmado: number } | null;
   orcamentos: Orcamento[];
 };
 export type Coluna = { titulo: string; tipo?: "moeda" | "quantidade" | "percentual" | "telefone" };
@@ -101,14 +101,14 @@ export function montarRelatorios(aba: Aba, dados: Dados, evolucao: Ponto[]): Tab
       return [{
         titulo: "Vendas por período",
         colunas: [texto("Nº do pedido"), texto("Data"), texto("Cliente"), texto("Cidade/UF"), texto("Itens"),
-          texto("Pagamento"), moeda("Desconto"), moeda("Valor total"), texto("Status"), texto("Vendedor")],
+          texto("Pagamento"), moeda("Desconto"), moeda("Frete"), moeda("Valor total"), texto("Status"), texto("Vendedor")],
         linhas: (dados.linhas as Analitico[]).map(v => [
           `#${v.numero}`, dataBr(v.data), v.cliente, localidade(v.cidade, v.uf), v.itens,
-          rotuloPagamento(v.pagamento), v.desconto, v.total, statusVenda[v.status] ?? v.status, v.vendedor ?? "",
+          rotuloPagamento(v.pagamento), v.desconto, v.frete, v.total, statusVenda[v.status] ?? v.status, v.vendedor ?? "",
         ]),
         rodape: dados.totais ? [
-          ["Total filtrado", "", "", "", "", "", dados.totais.desconto, dados.totais.total, "", ""],
-          ["Líquido confirmado", "", "", "", "", "", "", dados.totais.confirmado, "", ""],
+          ["Total filtrado", "", "", "", "", "", dados.totais.desconto, dados.totais.frete, dados.totais.total, "", ""],
+          ["Líquido confirmado", "", "", "", "", "", "", "", dados.totais.confirmado, "", ""],
         ] : undefined,
       }];
     case "clientes":
@@ -126,11 +126,15 @@ export function montarRelatorios(aba: Aba, dados: Dados, evolucao: Ponto[]): Tab
       return [{
         titulo: "Mix comercial por produto e categoria",
         colunas: [texto("Produto"), texto("Categoria"), texto("Unidade"), quantidade("Quantidade vendida"), moeda("Preço médio"),
-          moeda("Faturamento bruto"), moeda("Faturamento líquido"), moeda("Custo estimado"), moeda("Margem"), percentual("Margem (%)")],
+          moeda("Faturamento bruto"), moeda("Faturamento líquido"), moeda("CMV histórico"), moeda("Margem histórica"), percentual("Margem (%)")],
         linhas: (dados.linhas as Mix[]).map(p => [
           p.produto, nomeCategoria(p.categoria), unidade[p.unidade] ?? p.unidade, p.quantidade, p.preco_medio,
-          p.faturamento_bruto, p.faturamento_liquido, p.custo, p.margem, p.margem_percentual ?? "—",
+          p.faturamento_bruto, p.faturamento_liquido, p.custo ?? "—", p.margem ?? "—", p.margem_percentual ?? "—",
         ]),
+      }, {
+        titulo: "Simulação de reposição pelo custo médio atual",
+        colunas: [texto("Produto"),texto("Categoria"),moeda("Receita"),moeda("Custo atual"),moeda("Margem simulada")],
+        linhas: (dados.linhas as Mix[]).map(p=>[p.produto,nomeCategoria(p.categoria),p.faturamento_liquido,p.custo_atual,p.margem_atual]),
       }];
     case "pagamentos":
       return [{

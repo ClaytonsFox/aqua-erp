@@ -308,8 +308,9 @@ function Lancamento({ tipo, dados, fechar, salvo }: {
         </Campo>
         <Campo nome="Custo unitário (R$)">
           <input type="number" step=".01" min="0" className="input mt-1"
-            value={custo || (tipo === "perda" && cadastro ? String(custoBase) : "")}
-            onChange={e => setCusto(e.target.value)} placeholder={cadastro ? String(custoBase) : ""} />
+            value={custo}
+            onChange={e => setCusto(e.target.value)} placeholder={cadastro ? custoBase.toLocaleString("pt-BR",{maximumFractionDigits:6}) : ""} />
+          {tipo==="perda" && cadastro && <small>Em branco, usa o custo do lote ou a média do produto com precisão integral.</small>}
         </Campo>
         {tipo === "perda" && <div className="sm:col-span-2"><Campo nome="Observações">
           <textarea name="observacoes" maxLength={1000} className="input mt-1" />

@@ -70,7 +70,7 @@ export function RelatoriosEstoque({ company }: { company: CabecalhoEmpresa }) {
     const name = purchases ? "Lista de compras" : sections[0].titulo;
     const csv = gerarCsv(company.name, name, reportPeriod, filterDescription,
       sections.map(section => ({ ...section, colunas: section.colunas.map(column => column.titulo) })), {
-        decimals: 3, filterLabel: "Filtros", emittedAt: dataHoraEstoque(current.data.emitido_em),
+        decimals: !purchases && query==="inventario" ? 6 : 3, filterLabel: "Filtros", emittedAt: dataHoraEstoque(current.data.emitido_em),
       });
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
@@ -146,6 +146,7 @@ export function RelatoriosEstoque({ company }: { company: CabecalhoEmpresa }) {
 
 function format(value: string | number, column: Coluna) {
   if (typeof value === "string") return value || "—";
+  if (column.tipo === "custoUnitario") return value.toLocaleString("pt-BR",{style:"currency",currency:"BRL",maximumFractionDigits:6});
   if (column.tipo === "moeda") return reais(value);
   if (column.tipo === "percentual") return `${percent.format(value)}%`;
   return number.format(value);

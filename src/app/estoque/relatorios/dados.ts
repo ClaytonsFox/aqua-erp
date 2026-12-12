@@ -32,7 +32,7 @@ type Movimento = Produto & {
   origem: string | null; observacoes: string | null; responsavel: string | null; classificacao: Classificacao | null;
 };
 type Venda = Produto & {
-  quantidade: number; receita: number; custo: number; margem: number; margem_pct: number | null;
+  quantidade: number; receita: number; custo: number|null; margem: number|null; custo_atual: number; margem_atual: number; margem_pct: number | null;
   participacao: number; acumulado: number; classe: "A" | "B" | "C";
 };
 type Consumo = Produto & { quantidade: number; custo: number };
@@ -46,14 +46,14 @@ export type Retorno = {
   perdas_produto: PerdaProduto[];
   resumo: { cadastrados: number; custo: number; potencial: number; criticos: number } | null;
 };
-export type Coluna = { titulo: string; tipo?: "moeda" | "quantidade" | "percentual" };
+export type Coluna = { titulo: string; tipo?: "moeda" | "custoUnitario" | "quantidade" | "percentual" };
 export type Tabela = { titulo: string; colunas: Coluna[]; linhas: Secao["linhas"] };
 
 export const dicas: Record<Consulta, string> = {
-  inventario: "Posição atual dos produtos ativos. O período se aplica às abas de movimentação, vendas e perdas.",
+  inventario: "Posição dos produtos ativos. O valor total usa a precisão interna, antes do arredondamento da média exibida. O período se aplica às abas de movimentação, vendas e perdas.",
   kardex: "O período usa a data efetiva do movimento. A coluna de registro mostra a data e a hora em que ele entrou no sistema.",
   reposicao: "Inclui saldos até 20% acima do mínimo. A sugestão de compra leva o saldo para acima desse limite. Confira o lote comercial antes de enviar o pedido.",
-  vendas: "Considera pedidos confirmados, pelo faturamento após descontos dos itens. A margem usa o custo médio atual. A classe A vai até o item que cruza 80% do faturamento e a B até o item que cruza 95%.",
+  vendas: "A margem histórica considera o custo da DRE e a receita com frete e descontos. Sem custo histórico, a margem fica em branco. A simulação usa a média atual. A classe A vai até o item que cruza 80% do faturamento e a B até o item que cruza 95%.",
   consumo: "Considera saídas manuais de rações e insumos classificadas como consumo interno. Compare quantidades entre produtos da mesma unidade.",
   perdas: "Considera saídas manuais por perda, quebra ou mortalidade. A estimativa usa o custo registrado na movimentação ou, se ausente, o custo médio atual.",
 };
@@ -83,7 +83,7 @@ export function montarTabelas(consulta: Consulta, dados: Retorno): Tabela[] {
       return [{
         titulo: "Posição atual e valoração",
         colunas: [texto("Produto"), texto("Código"), texto("Categoria"), texto("Unidade"), quantidade("Estoque atual"),
-          quantidade("Estoque mínimo"), moeda("Custo unitário"), moeda("Venda unitária"), moeda("Valor em custo"), moeda("Potencial de venda")],
+          quantidade("Estoque mínimo"), {titulo:"Custo médio",tipo:"custoUnitario"}, moeda("Venda unitária"), moeda("Valor em custo"), moeda("Potencial de venda")],
         linhas: (dados.linhas as Inventario[]).map(p => [
           ...produto(p, true), p.estoque_atual, p.estoque_minimo, p.custo_medio, p.preco_venda, p.valor_custo, p.valor_venda,
         ]),
@@ -113,10 +113,14 @@ export function montarTabelas(consulta: Consulta, dados: Retorno): Tabela[] {
       return [{
         titulo: "Curva ABC de vendas confirmadas",
         colunas: [texto("Classe"), ...identificacao, quantidade("Quantidade vendida"), moeda("Faturamento"),
-          moeda("Custo estimado"), moeda("Margem bruta"), percentual("Margem (%)"), percentual("Participação (%)"), percentual("Acumulado (%)")],
+          moeda("CMV histórico"), moeda("Margem histórica"), percentual("Margem (%)"), percentual("Participação (%)"), percentual("Acumulado (%)")],
         linhas: (dados.linhas as Venda[]).map(p => [
-          p.classe, ...produto(p), p.quantidade, p.receita, p.custo, p.margem, p.margem_pct ?? "—", p.participacao, p.acumulado,
+          p.classe, ...produto(p), p.quantidade, p.receita, p.custo ?? "—", p.margem ?? "—", p.margem_pct ?? "—", p.participacao, p.acumulado,
         ]),
+      }, {
+        titulo: "Simulação de reposição pelo custo médio atual",
+        colunas: [...identificacao, moeda("Receita"), moeda("Custo atual"), moeda("Margem simulada")],
+        linhas: (dados.linhas as Venda[]).map(p=>[...produto(p),p.receita,p.custo_atual,p.margem_atual]),
       }];
     case "consumo":
       return [{
