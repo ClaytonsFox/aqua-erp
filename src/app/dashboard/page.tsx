@@ -1,7 +1,49 @@
+import { connection } from "next/server";
 import { redirect } from "next/navigation";
-import { Activity, Banknote, Box, Fish, ShoppingCart, UserRound } from "lucide-react";
-import { createClient } from "@/lib/supabase/server";
 import { Sidebar } from "@/components/sidebar";
+import { podeAcessar } from "@/lib/acesso";
+import { dashboardMetrics, periods } from "@/lib/dashboard";
+import { createClient } from "@/lib/supabase/server";
+import type { DashboardRole } from "@/types/dashboard";
+import { Dashboard } from "@/views/Dashboard";
+
 export const instant = false;
-const cards = [{label:"Estoque de ração",value:"—",detail:"Aguardando cadastro",icon:Box,color:"bg-amber-100 text-amber-700"},{label:"Vendas do mês",value:"R$ 0,00",detail:"Comece registrando vendas",icon:ShoppingCart,color:"bg-blue-100 text-blue-700"},{label:"A receber",value:"R$ 0,00",detail:"Nenhum lançamento pendente",icon:Banknote,color:"bg-emerald-100 text-emerald-700"},{label:"Produção",value:"Em breve",detail:"Tanques e biometria",icon:Fish,color:"bg-cyan-100 text-cyan-700"}];
-export default async function Dashboard() { const supabase=await createClient(); const {data:{user}}=await supabase.auth.getUser(); if(!user) redirect("/login"); const {data:profile}=await supabase.from("usuarios").select("nome,cargo,status,nivel_acesso").eq("id",user.id).single(); if(!profile || profile.status!=="ativo") redirect("/login"); const admin=profile.nivel_acesso==="administrador"; return <div className="flex min-h-screen"><Sidebar admin={admin}/><div className="min-w-0 flex-1"><header className="flex h-20 items-center justify-end border-b border-slate-200 bg-white px-6"><div className="flex items-center gap-3"><div className="text-right"><p className="text-sm font-semibold">{profile.nome}</p><p className="text-xs text-slate-500">{profile.cargo} • {profile.nivel_acesso}</p></div><span className="grid h-10 w-10 place-items-center rounded-full bg-emerald-100 text-[#087f6a]"><UserRound size={19}/></span></div></header><main className="p-6 lg:p-10"><div className="mb-8"><h1 className="text-3xl font-bold">Bom trabalho! 👋</h1><p className="mt-2 text-slate-500">Acompanhe o resumo da sua operação.</p></div><section className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">{cards.map(({label,value,detail,icon:Icon,color})=><article key={label} className="rounded-2xl bg-white p-5 shadow-sm"><div className="flex justify-between"><p className="text-sm text-slate-500">{label}</p><span className={`rounded-xl p-2.5 ${color}`}><Icon size={20}/></span></div><p className="mt-6 text-2xl font-bold">{value}</p><p className="mt-1 text-xs text-slate-400">{detail}</p></article>)}</section><section className="mt-8 grid gap-6 xl:grid-cols-[1.5fr_1fr]"><article className="rounded-2xl bg-white p-6 shadow-sm"><div className="flex justify-between"><div><h2 className="font-bold">Visão financeira</h2><p className="mt-1 text-sm text-slate-500">Entradas e saídas dos últimos meses</p></div><Activity className="text-[#087f6a]"/></div><div className="mt-10 grid h-48 place-items-center rounded-xl bg-emerald-50 text-center text-sm text-slate-500">Seu gráfico aparecerá após os primeiros lançamentos.</div></article><article className="rounded-2xl bg-[#073b34] p-6 text-white"><p className="text-sm font-semibold text-teal-200">PRÓXIMA EVOLUÇÃO</p><h2 className="mt-3 text-xl font-bold">Controle por tanque</h2><p className="mt-3 text-sm leading-6 text-teal-100">A base está preparada para biometria, mortalidade e manejo pelo aplicativo móvel.</p></article></section></main></div></div>; }
+
+export default async function DashboardPage({ searchParams }: {
+  searchParams: Promise<{ periodo?: string }>;
+}) {
+  await connection();
+  const db = await createClient();
+  const { data: { user } } = await db.auth.getUser();
+  if (!user) redirect("/login");
+  const { data: profile } = await db.from("usuarios").select("nome,status,nivel_acesso,areas_acesso").eq("id", user.id).single();
+  if (profile?.status !== "ativo") redirect("/login");
+
+  const roles: DashboardRole[] = [];
+  const actions: { href: string; label: string }[] = [];
+  if (podeAcessar(profile, "administracao")) roles.push("gerencia");
+  if (podeAcessar(profile, "financeiro")) {
+    roles.push("financeiro");
+    actions.push({ href: "/financeiro?novo=despesa", label: "Nova despesa" });
+  }
+  if (podeAcessar(profile, "vendas")) {
+    roles.push("vendas");
+    actions.push({ href: "/vendas", label: "Nova venda ou orçamento" });
+  }
+  if (podeAcessar(profile, "estoque")) actions.push({ href: "/estoque/perdas-mortalidades?novo=1", label: "Registrar mortalidade ou perda" });
+
+  const requested = (await searchParams).periodo;
+  const period = periods.find(value => value === requested) ?? "mes";
+  const now = new Date();
+  const today = new Intl.DateTimeFormat("pt-BR", { dateStyle: "full", timeZone: "America/Sao_Paulo" }).format(now);
+  const { data, errors } = await dashboardMetrics(db, roles, period, now);
+
+  return <div className="flex min-h-screen flex-col xl:flex-row">
+    <div className="hidden xl:block"><Sidebar perfil={profile} /></div>
+    <details className="bg-[#073b34] text-white xl:hidden">
+      <summary className="cursor-pointer px-4 py-3 font-medium">Menu AquaERP</summary>
+      <Sidebar perfil={profile} compact />
+    </details>
+    <Dashboard userId={user.id} name={profile.nome} today={today} roles={roles} period={period} data={data} errors={errors} actions={actions} />
+  </div>;
+}

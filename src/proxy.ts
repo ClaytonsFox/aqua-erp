@@ -2,6 +2,13 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 export async function proxy(request: NextRequest) {
+  if (process.env.AQUA_VENDAS_SOMENTE_APP === "1") {
+    const rota = request.nextUrl.pathname;
+    if (rota === "/") return NextResponse.redirect(new URL("/venda-mobile", request.url));
+    if (!["/venda-mobile", "/login", "/manifest.webmanifest"].includes(rota)) {
+      return new NextResponse("Rota indisponível no app de vendas.", { status: 404 });
+    }
+  }
   let response = NextResponse.next({ request });
   const supabase = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
     cookies: {

@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { parseBankFile, type Instituicao, type TransacaoNormalizada } from "@/lib/bankParser";
 import { createClient } from "@/lib/supabase/client";
+import { Repasses } from "./repasses";
 
 type Account = { id: string; nome: string; banco: string | null };
 type Movement = {
@@ -11,6 +12,7 @@ type Movement = {
   descricao: string;
   valor: number;
   conciliado: boolean;
+  financeiro_id: string | null;
   financeiro: { descricao: string } | null;
   extratos_importados: { nome_arquivo: string } | null;
 };
@@ -19,8 +21,8 @@ type Title = { id: string; descricao: string; status: string; data_referencia: s
 const pageSize = 25;
 const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const input = "input mt-1 w-full";
-const action = "rounded-xl bg-[#087f6a] px-4 py-2 font-semibold text-white disabled:opacity-50";
-const secondary = "rounded-xl border px-4 py-2 text-sm font-semibold disabled:opacity-50";
+const action = "btn btn-primary";
+const secondary = "btn";
 const card = "rounded-2xl bg-white p-5 shadow-sm";
 
 function dateLabel(date: string) {
@@ -31,12 +33,13 @@ function signedValue(line: TransacaoNormalizada) {
   return line.tipo === "SAIDA" ? -line.valor : line.valor;
 }
 
-export function Conciliacao({ initialAccounts }: { initialAccounts: Account[] }) {
+export function Conciliacao({ initialAccounts, abrirRepasses }: { initialAccounts: Account[]; abrirRepasses:boolean }) {
   const [accounts, setAccounts] = useState(initialAccounts);
   const [account, setAccount] = useState(initialAccounts[0]?.id ?? "");
   const [creating, setCreating] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [aba, setAba] = useState<"extrato"|"repasses">(abrirRepasses ? "repasses" : "extrato");
 
   async function createAccount(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -72,11 +75,16 @@ export function Conciliacao({ initialAccounts }: { initialAccounts: Account[] })
 
   return (
     <div className="space-y-5">
+      <nav className="flex gap-2" aria-label="Conciliação bancária">
+        <button className={secondary} aria-pressed={aba==="extrato"} onClick={()=>{setAba("extrato");if(!account)setAccount(accounts[0]?.id ?? "");}}>Extrato bancário</button>
+        <button className={secondary} aria-pressed={aba==="repasses"} onClick={()=>setAba("repasses")}>Repasses de cartão</button>
+      </nav>
       <section className={card}>
         <div className="flex flex-wrap items-end gap-3">
           <label className="min-w-48 flex-1 text-sm font-semibold">
             Conta financeira
             <select className={input} value={account} disabled={saving} onChange={e => setAccount(e.target.value)}>
+              {aba==="repasses" && <option value="">Todas as contas</option>}
               {!accounts.length && <option value="">Nenhuma conta cadastrada</option>}
               {accounts.map(item => <option key={item.id} value={item.id}>
                 {item.nome}{item.banco ? ` — ${item.banco}` : ""}
@@ -101,7 +109,7 @@ export function Conciliacao({ initialAccounts }: { initialAccounts: Account[] })
         </form>}
         {error && <p className="mt-3 text-red-700" role="alert">{error}</p>}
       </section>
-      {account && <Statement key={account} account={account} />}
+      {aba==="repasses" ? <Repasses key={account} conta={account} /> : account && <Statement key={account} account={account} />}
     </div>
   );
 }
@@ -121,6 +129,7 @@ function Statement({ account }: { account: string }) {
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{ key: string; rows: Movement[]; more: boolean; balance?: number; error?: string }>();
   const [selection, setSelection] = useState<{ movement: Movement; titles: Title[] }>();
+  const [undo, setUndo] = useState<Movement>();
   const key = `${page}/${pending}/${revision}`;
   const current = result?.key === key ? result : undefined;
 
@@ -129,7 +138,7 @@ function Statement({ account }: { account: string }) {
     async function load() {
       try {
         let query = createClient().from("extratos_linhas")
-          .select("id,data_movimento,descricao,valor,conciliado,financeiro(descricao),extratos_importados(nome_arquivo)")
+          .select("id,data_movimento,descricao,valor,conciliado,financeiro_id,financeiro(descricao),extratos_importados(nome_arquivo)")
           .eq("conta_financeira_id", account);
         if (pending) query = query.eq("conciliado", false);
         const [{ data, error }, financialAccount] = await Promise.all([
@@ -257,6 +266,20 @@ function Statement({ account }: { account: string }) {
     });
   }
 
+  function undoReconciliation(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!undo?.financeiro_id) return;
+    const form = new FormData(event.currentTarget);
+    void run(async () => {
+      const { error } = await createClient().rpc("desfazer_conciliacao", {
+        p_linha: undo.id, p_titulo: undo.financeiro_id, p_motivo: form.get("motivo"),
+      });
+      if (error) throw error;
+      setUndo(undefined);
+      finishReconciliation("Vínculo desfeito. A baixa continua no Financeiro.");
+    });
+  }
+
   return (
     <>
       <section className={card}>
@@ -286,6 +309,20 @@ function Statement({ account }: { account: string }) {
       </section>
       {error && <p className="rounded-xl bg-red-50 p-3 text-red-700" role="alert">{error}</p>}
       {notice && <p className="rounded-xl bg-emerald-50 p-3" role="status">{notice}</p>}
+      {undo && <section className={card} key={undo.id}>
+        <h2 className="text-lg font-bold">Desfazer conciliação</h2>
+        <p className="my-2 text-sm">{undo.descricao} · {money.format(undo.valor)}</p>
+        <p className="mb-3 text-sm text-slate-600">O movimento volta a ficar pendente e a baixa continua registrada no Financeiro.</p>
+        <form className="space-y-3" onSubmit={undoReconciliation}>
+          <label className="block text-sm font-semibold">Motivo
+            <textarea name="motivo" className={input} maxLength={500} required disabled={busy} />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <button className={action} disabled={busy}>Confirmar desvinculação</button>
+            <button type="button" className={secondary} disabled={busy} onClick={() => setUndo(undefined)}>Cancelar</button>
+          </div>
+        </form>
+      </section>}
       {selection && <section className={card} key={selection.movement.id}>
         <h2 className="text-lg font-bold">Vincular título</h2>
         <p className="my-2 text-sm">{selection.movement.descricao} · {money.format(selection.movement.valor)}</p>
@@ -350,7 +387,13 @@ function Statement({ account }: { account: string }) {
               </td>
               <td className="whitespace-nowrap p-3 text-right">{money.format(row.valor)}</td>
               <td className="p-3">{row.conciliado
-                ? <span>Conciliado{row.financeiro ? ` · ${row.financeiro.descricao}` : ""}</span>
+                ? <div className="flex flex-wrap items-center gap-2">
+                    <span>Conciliado{row.financeiro ? ` · ${row.financeiro.descricao}` : ""}</span>
+                    {row.financeiro_id && <button className={secondary} disabled={busy} onClick={() => {
+                      setSelection(undefined);
+                      setUndo(row);
+                    }}>Desfazer conciliação</button>}
+                  </div>
                 : <div className="flex flex-wrap gap-2">
                     <button className={secondary} disabled={busy} onClick={() => reconcileAutomatically(row)}>Conciliar automaticamente</button>
                     <button className={secondary} disabled={busy} onClick={() => findTitles(row)}>Conferir ou lançar</button>

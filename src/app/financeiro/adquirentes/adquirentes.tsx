@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
 
@@ -11,7 +12,8 @@ type Acquirer = {
   taxa_debito: number;
   taxa_credito_avista: number;
   taxa_credito_parcelado: number;
-  prazo_recebimento_dias: number;
+  prazo_recebimento_dias: number | null;
+  taxa_credito_7_a_12?: number | null;
   conta_financeira_id: string | null;
   ativo: boolean;
 };
@@ -22,9 +24,12 @@ const fields = [
   ["taxa_credito_parcelado", "Taxa de crédito parcelado (%)"],
 ] as const;
 const percentage = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 4 });
-const button = "rounded-xl border px-3 py-2 text-sm font-semibold disabled:opacity-50";
+const button = "btn btn-primary";
 
-export function Adquirentes({ accounts, initialAcquirers }: { accounts: Account[]; initialAcquirers: Acquirer[] }) {
+export function Adquirentes({ accounts, initialAcquirers, podeEditar = true }: {
+  accounts: Account[]; initialAcquirers: Acquirer[]; podeEditar?: boolean;
+}) {
+  const router = useRouter();
   const [acquirers, setAcquirers] = useState(initialAcquirers);
   const [editing, setEditing] = useState<Acquirer | "new">();
   const [busy, setBusy] = useState(false);
@@ -55,6 +60,7 @@ export function Adquirentes({ accounts, initialAcquirers }: { accounts: Account[
         taxa_debito: Number(form.get("taxa_debito")),
         taxa_credito_avista: Number(form.get("taxa_credito_avista")),
         taxa_credito_parcelado: Number(form.get("taxa_credito_parcelado")),
+        taxa_credito_7_a_12: form.get("taxa_credito_7_a_12") ? Number(form.get("taxa_credito_7_a_12")) : null,
         prazo_recebimento_dias: Number(form.get("prazo_recebimento_dias")),
       };
       const table = createClient().from("adquirentes_cartoes");
@@ -67,6 +73,7 @@ export function Adquirentes({ accounts, initialAcquirers }: { accounts: Account[
       setAcquirers(list => [...list.filter(item => item.id !== data.id), data]
         .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")));
       setEditing(undefined);
+      router.refresh();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Não foi possível salvar a adquirente.");
     } finally {
@@ -76,8 +83,8 @@ export function Adquirentes({ accounts, initialAcquirers }: { accounts: Account[
 
   return (
     <section className="space-y-4 rounded-2xl bg-white p-5 shadow-sm">
-      <button className={button} disabled={busy} onClick={() => openForm()}>Nova adquirente</button>
-      {editing && <form key={current?.id ?? "new"} className="grid items-end gap-4 rounded-xl border p-4 md:grid-cols-2" onSubmit={save}>
+      {podeEditar && <button className={button} disabled={busy} onClick={() => openForm()}>Nova adquirente</button>}
+      {podeEditar && editing && <form key={current?.id ?? "new"} className="grid items-end gap-4 rounded-xl border p-4 md:grid-cols-2" onSubmit={save}>
         <label className="text-sm font-semibold">Nome
           <input className="input mt-1 w-full" name="nome" defaultValue={current?.nome} required />
         </label>
@@ -89,13 +96,17 @@ export function Adquirentes({ accounts, initialAcquirers }: { accounts: Account[
             ))}
           </select>
         </label>
+        <label className="text-sm font-semibold">Taxa de crédito de 7 a 12 parcelas (%)
+          <input className="input mt-1 w-full" name="taxa_credito_7_a_12" type="number" min="0" max="100"
+            step="0.0001" defaultValue={current?.taxa_credito_7_a_12 ?? ""} />
+        </label>
         {fields.map(([name, label]) => <label className="text-sm font-semibold" key={name}>{label}
           <input className="input mt-1 w-full" name={name} type="number" min="0" max="99.9999"
             step="0.0001" defaultValue={current?.[name] ?? 0} required />
         </label>)}
         <label className="text-sm font-semibold">Prazo de recebimento à vista ou antecipado (dias corridos)
           <input className="input mt-1 w-full" name="prazo_recebimento_dias" type="number" min="0" max="3650"
-            step="1" defaultValue={current?.prazo_recebimento_dias ?? 1} required />
+            step="1" defaultValue={current ? current.prazo_recebimento_dias ?? "" : 1} required />
         </label>
         <label className="flex items-center gap-2 text-sm font-semibold">
           <input name="ativo" type="checkbox" defaultChecked={current?.ativo ?? !!activeAccounts.length} /> Ativa
@@ -104,10 +115,10 @@ export function Adquirentes({ accounts, initialAcquirers }: { accounts: Account[
           <Link href="/financeiro/conciliacao" className="font-semibold text-[#087f6a]">Conciliação Bancária</Link>.
         </p>}
         <div className="flex gap-2 md:col-span-2">
-          <button className="rounded-xl bg-[#087f6a] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" disabled={busy}>
+          <button className="btn btn-primary" disabled={busy}>
             Salvar
           </button>
-          <button type="button" className={button} disabled={busy} onClick={() => setEditing(undefined)}>Cancelar</button>
+          <button type="button" className="btn" disabled={busy} onClick={() => setEditing(undefined)}>Cancelar</button>
         </div>
       </form>}
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
@@ -116,14 +127,14 @@ export function Adquirentes({ accounts, initialAcquirers }: { accounts: Account[
           <thead className="bg-slate-50"><tr>
             <th className="p-3">Adquirente</th><th className="p-3">Conta</th>
             <th className="p-3">Débito</th><th className="p-3">Crédito à vista</th>
-            <th className="p-3">Parcelado</th><th className="p-3">Prazo</th><th className="p-3">Ação</th>
+            <th className="p-3">Parcelado</th><th className="p-3">Prazo</th>{podeEditar && <th className="p-3">Ação</th>}
           </tr></thead>
           <tbody>{acquirers.map(acquirer => <tr key={acquirer.id} className="border-t">
             <td className="p-3">{acquirer.nome}<span className="block text-xs text-slate-500">{acquirer.ativo ? "Ativa" : "Inativa"}</span></td>
             <td className="p-3">{accounts.find(account => account.id === acquirer.conta_financeira_id)?.nome ?? "Sem conta"}</td>
             {fields.map(([name]) => <td className="p-3 whitespace-nowrap" key={name}>{percentage.format(acquirer[name])}%</td>)}
-            <td className="p-3 whitespace-nowrap">D+{acquirer.prazo_recebimento_dias}</td>
-            <td className="p-3"><button className={button} disabled={busy} onClick={() => openForm(acquirer)}>Editar</button></td>
+            <td className="p-3 whitespace-nowrap">{acquirer.prazo_recebimento_dias === null ? "Prazo pendente" : `D+${acquirer.prazo_recebimento_dias}`}</td>
+            {podeEditar && <td className="p-3"><button className="btn btn-compact" disabled={busy} onClick={() => openForm(acquirer)}>Editar</button></td>}
           </tr>)}</tbody>
         </table>
       </div> : <p className="text-sm text-slate-500">Nenhuma adquirente cadastrada.</p>}

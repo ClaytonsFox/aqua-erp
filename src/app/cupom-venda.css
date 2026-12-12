@@ -1,0 +1,47 @@
+.sale-receipt[data-modelo="venda"] .voucher-heading {
+  border-top: 1px solid currentColor;
+  padding-block: 0.45em;
+  text-align: center;
+}
+
+.sale-receipt[data-modelo="venda"] .voucher-title {
+  border: 0;
+  padding: 0;
+  font-size: 0.85em;
+}
+
+.sale-receipt[data-modelo="venda"][data-formato="bobina"] .voucher-sale-title {
+  font-size: 6.5pt;
+}
+
+.voucher-non-fiscal {
+  margin-top: 0.2em;
+  font-size: 0.85em;
+  font-weight: 700;
+}
+
+.sale-receipt[data-modelo="venda"][data-formato="bobina"] .sale-receipt-paper {
+  width: min(64mm, calc(100vw - 2rem));
+  padding-inline: 0;
+}
+
+.sale-receipt[data-formato="bobina"] .voucher-items {
+  table-layout: fixed;
+}
+
+.sale-receipt[data-formato="bobina"] .voucher-items :is(th, td) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.sale-receipt[data-formato="bobina"] .voucher-items th:first-child { width: 15%; }
+.sale-receipt[data-formato="bobina"] .voucher-items th:nth-child(3) { width: 14%; }
+.sale-receipt[data-formato="bobina"] .voucher-items th:nth-child(n+4) { width: 19%; }
+
+@media print {
+  .sale-receipt[data-modelo="venda"][data-formato="bobina"] .sale-receipt-paper {
+    width: 64mm;
+    max-width: calc(100% - 2mm);
+    margin-inline: 2mm 0;
+  }
+}

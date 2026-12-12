@@ -3,7 +3,49 @@
 :root { --ink: #102a24; --teal: #087f6a; --mist: #f5f8f7; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--mist); color: var(--ink); font-family: Arial, Helvetica, sans-serif; }
-button, input, select { font: inherit; }
+@layer base {
+  button, input, select { font: inherit; }
+}
+
+/* Keep the shared button rules outside Tailwind's candidate-pruned component layer. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  max-width: 100%;
+  padding: 0.5rem 1rem;
+  border: 1px solid transparent;
+  border-radius: 0.75rem;
+  background: var(--button-bg, #fff);
+  border-color: var(--button-border, #cbd5e1);
+  color: var(--button-color, #334155);
+  font: 600 0.875rem/1.25rem Arial, Helvetica, sans-serif;
+  text-align: center;
+  cursor: pointer;
+}
+
+.btn > svg { flex-shrink: 0; }
+.btn:hover:not(:disabled) { background: var(--button-hover, #f1f5f9); }
+.btn:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.btn:disabled { cursor: not-allowed; opacity: 0.5; }
+.btn-primary, .btn[aria-pressed="true"] {
+  --button-bg: #087f6a;
+  --button-border: #087f6a;
+  --button-color: #fff;
+  --button-hover: #066554;
+}
+.btn-danger {
+  --button-bg: #b91c1c;
+  --button-border: #b91c1c;
+  --button-color: #fff;
+  --button-hover: #991b1b;
+}
+.btn-compact { min-height: 2.25rem; padding: 0.375rem 0.75rem; }
+.btn-icon { flex-shrink: 0; width: 2.25rem; min-height: 2.25rem; padding: 0.375rem; }
+.btn-icon > svg { width: 1.125rem; height: 1.125rem; }
+.btn-icon-danger { --button-color: #b91c1c; --button-hover: #fef2f2; }
 
 .input {
   width: 100%;
@@ -17,4 +59,240 @@ button, input, select { font: inherit; }
 .input:focus {
   border-color: #087f6a;
   box-shadow: 0 0 0 3px #dff5ee;
+}
+
+@media print {
+  .finance-report-layout {
+    display: block;
+    min-height: 0;
+  }
+
+  .finance-report-layout table thead {
+    display: table-header-group;
+  }
+
+  .stock-report-layout {
+    page: estoque-relatorio;
+  }
+
+  .stock-report-layout table {
+    table-layout: fixed;
+  }
+
+  .stock-report-layout :is(th, td) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+@page estoque-relatorio {
+  size: A4 landscape;
+  margin: 10mm;
+}
+
+.sale-receipt-paper {
+  box-sizing: border-box;
+  width: min(80mm, calc(100vw - 2rem));
+  margin-inline: auto;
+  padding: 4mm;
+  color: #000;
+  font: 10pt/1.4 "Courier New", monospace;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.sale-receipt[data-formato="a4"] .sale-receipt-paper {
+  width: min(164mm, calc(100vw - 2rem));
+  padding: 7mm;
+  font-size: 12pt;
+}
+
+.sale-receipt-header {
+  margin-bottom: 8px;
+  text-align: center;
+}
+
+.sale-receipt-header h2 {
+  margin-bottom: 3px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.sale-receipt-separator {
+  padding-block: 7px;
+  border-top: 1px dashed #454545;
+}
+
+.sale-receipt-field {
+  display: flex;
+  justify-content: flex-start;
+  align-items: baseline;
+  gap: 1ch;
+}
+
+.sale-receipt-field dt {
+  flex: 0 0 10ch;
+  font-weight: 600;
+}
+
+.sale-receipt-field dd {
+  min-width: 0;
+  white-space: pre-wrap;
+}
+
+.sale-receipt-totals .sale-receipt-field {
+  justify-content: space-between;
+}
+
+.sale-receipt-totals dt {
+  flex-basis: auto;
+}
+
+.sale-receipt-totals .sale-receipt-field:last-child {
+  margin-top: 4px;
+  font-weight: 700;
+}
+
+.sale-receipt[data-modelo="venda"] .sale-receipt-paper {
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 9pt;
+}
+
+.sale-receipt[data-modelo="venda"][data-formato="a4"] .sale-receipt-paper {
+  width: min(110mm, calc(100vw - 2rem));
+  padding: 5mm;
+  font-size: 10pt;
+}
+
+.voucher-title,
+.voucher-section {
+  border-top: 1px solid currentColor;
+  padding-block: 0.45em;
+}
+
+.voucher-title,
+.voucher-footer {
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.voucher-title { font-weight: 700; }
+.voucher-footer { border-bottom: 1px solid currentColor; }
+
+.sale-receipt[data-modelo="venda"] .sale-receipt-field {
+  gap: 0.35em;
+}
+
+.sale-receipt[data-modelo="venda"] .sale-receipt-field dt {
+  flex: 0 0 auto;
+}
+
+.sale-receipt[data-modelo="venda"] .sale-receipt-field dt::after {
+  content: ":";
+}
+
+.voucher-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 0.75em;
+}
+
+.voucher-meta time { white-space: nowrap; }
+
+.voucher-items {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9em;
+}
+
+.voucher-items :is(th, td) {
+  padding: 2px 0 3px 0.55ch;
+  text-align: right;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.voucher-items :is(th, td):nth-child(-n+2) {
+  text-align: left;
+  white-space: normal;
+}
+
+.voucher-items :is(th, td):first-child {
+  padding-left: 0;
+}
+
+.voucher-items small { display: block; }
+.voucher-totals .sale-receipt-field { justify-content: space-between; }
+.voucher-totals .sale-receipt-field dd { text-align: right; }
+.voucher-totals .sale-receipt-field:last-child { font-weight: 700; }
+
+@media screen and (max-width: 360px) {
+  .voucher-meta { grid-template-columns: minmax(0, 1fr); }
+}
+
+@page recibo-a4 {
+  size: A4 portrait;
+  margin: 15mm;
+}
+
+@page recibo-bobina {
+  size: auto;
+  margin: 0;
+}
+
+@media print {
+  body:has(> .sale-receipt) {
+    background: white;
+  }
+
+  body:has(> .sale-receipt) > :not(.sale-receipt) {
+    display: none !important;
+  }
+
+  .sale-receipt {
+    position: static;
+    overflow: visible;
+    padding: 0;
+    background: white;
+    page: recibo-bobina;
+  }
+
+  .sale-receipt[data-formato="a4"] {
+    page: recibo-a4;
+  }
+
+  .sale-receipt-sheet {
+    width: auto;
+    max-width: none;
+    margin: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .sale-receipt .sale-receipt-paper {
+    width: 72mm;
+    max-width: 100%;
+    padding: 2mm 0;
+  }
+
+  .sale-receipt[data-formato="a4"] .sale-receipt-paper {
+    width: 150mm;
+    padding: 0;
+  }
+
+  .sale-receipt[data-modelo="venda"][data-formato="a4"] .sale-receipt-paper {
+    width: 110mm;
+    padding: 0;
+  }
+
+  .sale-receipt thead {
+    display: table-header-group;
+  }
+
+  .sale-receipt tr,
+  .sale-receipt footer,
+  .voucher-totals,
+  .sale-receipt-totals {
+    break-inside: avoid;
+  }
 }

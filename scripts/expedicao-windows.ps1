@@ -1,0 +1,279 @@
+﻿# Execute no Windows PowerShell no computador da impressora.
+[CmdletBinding(DefaultParameterSetName = 'Teste')]
+param(
+    [string] $Impressora = 'Bematech MP-4200 HS',
+    [Parameter(ParameterSetName = 'Teste')]
+    [switch] $ImprimirTeste,
+    [Parameter(Mandatory, ParameterSetName = 'OrdemLocal')]
+    [switch] $OrdemLocal,
+    [Parameter(Mandatory, ParameterSetName = 'Fila')]
+    [uri] $SupabaseUrl,
+    [Parameter(Mandatory, ParameterSetName = 'Fila')]
+    [string] $ChavePublicavel,
+    [Parameter(Mandatory, ParameterSetName = 'Fila')]
+    [pscredential] $Credencial
+)
+
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Drawing
+
+function Send-ComprovanteToPrinter($Comprovante) {
+    $cultura = [cultureinfo] 'pt-BR'
+    $dinheiro = { param($valor) ([decimal] $valor).ToString('N2', $cultura) }
+    $linhas = [Collections.Generic.List[object]]::new()
+    $linha = {
+        param([string[]] $Campos, [string] $Formato = 'normal', [double[]] $Colunas = @(1))
+        $linhas.Add(@{ campos = $Campos; formato = $Formato; colunas = $Colunas })
+    }
+    $empresa = $Comprovante.empresa
+    & $linha @( $(if ($empresa.nome) { $empresa.nome.ToUpper($cultura) } else { 'AQUAERP' }) ) 'central-negrito'
+    if ($empresa.documento) { & $linha @("CPF/CNPJ: $($empresa.documento)") 'central' }
+    foreach ($campo in @($empresa.endereco, $empresa.cidade)) {
+        if ($campo) { & $linha @($campo) 'central' }
+    }
+    if ($empresa.fone) { & $linha @("Fone: $($empresa.fone)") 'central' }
+    if ($empresa.email) { & $linha @("E-mail: $($empresa.email)") 'central' }
+    & $linha @('') 'divisor'
+    & $linha @('CUPOM DE COMPRA / COMPROVANTE DE VENDA') 'titulo'
+    & $linha @('COMPROVANTE NÃO FISCAL') 'central-negrito'
+    & $linha @('') 'divisor'
+    $data = [datetime]::ParseExact($Comprovante.data, 'yyyy-MM-dd', $cultura).ToString('dd/MM/yyyy', $cultura)
+    $hora = [TimeZoneInfo]::ConvertTime([DateTimeOffset]::Parse($Comprovante.criado_em), [TimeZoneInfo]::FindSystemTimeZoneById('E. South America Standard Time')).ToString('HH:mm:ss')
+    & $linha @("Data: $data", "Hora: $hora") 'normal' @(0.55, 0.45)
+    & $linha @("Pedido/Venda: #$($Comprovante.numero)")
+    if ($Comprovante.vendedor) { & $linha @("Vendedor: $($Comprovante.vendedor)") }
+    if ($Comprovante.cliente) { & $linha @("Cliente: $($Comprovante.cliente)") }
+    if ($Comprovante.documento_cliente) { & $linha @("CPF/CNPJ: $($Comprovante.documento_cliente)") }
+    if ($Comprovante.observacoes) { & $linha @("Obs.: $($Comprovante.observacoes)") }
+    & $linha @('') 'divisor'
+    $larguras = @(0.15, 0.32, 0.13, 0.19, 0.21)
+    & $linha @('Cód.', 'Descrição', 'Qtd.', 'Vl. un.', 'Total') 'itens-negrito' $larguras
+    $unidades = @($Comprovante.itens | Select-Object -ExpandProperty unidade -Unique)
+    foreach ($item in $Comprovante.itens) {
+        $quantidade = ([decimal] $item.quantidade).ToString('0.###', $cultura)
+        & $linha @($item.codigo, $item.produto, $quantidade, (& $dinheiro $item.preco), (& $dinheiro $item.total)) 'itens' $larguras
+    }
+    & $linha @('') 'divisor'
+    if ($unidades.Count -eq 1) {
+        $qtdTotal = ($Comprovante.itens | Measure-Object -Property quantidade -Sum).Sum
+        & $linha @('Qtd. total de itens:', ([decimal] $qtdTotal).ToString('0.###', $cultura)) 'valores' @(0.59,0.41)
+    } else {
+        & $linha @('Itens listados:', [string] @($Comprovante.itens).Count) 'valores' @(0.59,0.41)
+    }
+    $desconto = [Math]::Max([decimal] 0, [decimal] $Comprovante.subtotal + [decimal] $Comprovante.frete - [decimal] $Comprovante.total)
+    & $linha @('Subtotal:', "R$ $(& $dinheiro $Comprovante.subtotal)") 'valores' @(0.59,0.41)
+    & $linha @('Desconto:', "R$ $(& $dinheiro $desconto)") 'valores' @(0.59,0.41)
+    if ($Comprovante.frete -gt 0) { & $linha @('Frete:', "R$ $(& $dinheiro $Comprovante.frete)") 'valores' @(0.59,0.41) }
+    & $linha @('Total a pagar:', "R$ $(& $dinheiro $Comprovante.total)") 'valores-negrito' @(0.59,0.41)
+    & $linha @('') 'divisor'
+    $condicoes = @{
+        pix='PIX'; dinheiro='Dinheiro'; cartao_debito='Cartão de débito'
+        cartao_credito_vencimento='Cartão de crédito à vista'
+        cartao_credito_parcelado="Cartão de crédito parcelado ($($Comprovante.parcelas)x)"
+    }
+    & $linha @('Condição de pagamento:', $condicoes[$Comprovante.condicao]) 'valores' @(0.53,0.47)
+    & $linha @('') 'divisor'
+    & $linha @('OBRIGADO PELA PREFERÊNCIA!') 'central'
+    & $linha @('VOLTE SEMPRE!') 'central'
+    & $linha @('') 'divisor'
+
+    $doc = [Drawing.Printing.PrintDocument]::new()
+    $fonts = @{
+        normal = [Drawing.Font]::new('Arial', 9); negrito = [Drawing.Font]::new('Arial', 9, [Drawing.FontStyle]::Bold)
+        titulo = [Drawing.Font]::new('Arial', 6.5, [Drawing.FontStyle]::Bold)
+        itens = [Drawing.Font]::new('Arial', 8); 'itens-negrito' = [Drawing.Font]::new('Arial', 8, [Drawing.FontStyle]::Bold)
+    }
+    $formatos = @{
+        esquerda = [Drawing.StringFormat]::new(); centro = [Drawing.StringFormat]::new(); direita = [Drawing.StringFormat]::new()
+    }
+    $formatos.centro.Alignment = 'Center'
+    $formatos.direita.Alignment = 'Far'
+    try {
+        $doc.PrinterSettings.PrinterName = $Impressora
+        if (!$doc.PrinterSettings.IsValid) { throw 'A impressora configurada não está disponível neste Windows.' }
+        $doc.DocumentName = "AquaERP Comprovante $($Comprovante.numero)"
+        $doc.PrintController = [Drawing.Printing.StandardPrintController]::new()
+        $doc.DefaultPageSettings.Margins = [Drawing.Printing.Margins]::new(8, 8, 8, 8)
+        $estado = @{ linha = 0 }
+        $doc.add_PrintPage({
+            param($Origem, $Pagina)
+            $limites = $Pagina.MarginBounds
+            $largura = [Math]::Min($limites.Width, 252)
+            $y = [single] $limites.Top
+            while ($estado.linha -lt $linhas.Count) {
+                $r = $linhas[$estado.linha]
+                if ($r.formato -eq 'divisor') {
+                    $Pagina.Graphics.DrawLine([Drawing.Pens]::Black, [single] $limites.Left, ($y + 3), [single] ($limites.Left + $largura), ($y + 3))
+                    $y += 7
+                    $estado.linha++
+                    continue
+                }
+                $fonte = if ($r.formato -eq 'titulo') { $fonts.titulo } elseif ($r.formato -like 'itens*') { $fonts[$r.formato] }
+                    elseif ($r.formato -like '*negrito') { $fonts.negrito } else { $fonts.normal }
+                $altura = 0
+                for ($i = 0; $i -lt $r.campos.Count; $i++) {
+                    $altura = [Math]::Max($altura, [Math]::Ceiling($Pagina.Graphics.MeasureString($r.campos[$i] + ' ', $fonte, [int] ($largura * $r.colunas[$i])).Height))
+                }
+                if ($y + $altura -gt $limites.Bottom -and $y -gt $limites.Top) { $Pagina.HasMorePages = $true; return }
+                $x = [single] $limites.Left
+                for ($i = 0; $i -lt $r.campos.Count; $i++) {
+                    $w = [single] ($largura * $r.colunas[$i])
+                    $alinhamento = if ($r.formato -like 'central*' -or $r.formato -eq 'titulo') { $formatos.centro }
+                        elseif (($r.formato -like 'itens*' -and $i -ge 2) -or ($r.formato -like 'valores*' -and $i -eq 1)) { $formatos.direita }
+                        else { $formatos.esquerda }
+                    $caixa = [Drawing.RectangleF]::new($x, $y, $w, $altura)
+                    $Pagina.Graphics.DrawString([string] $r.campos[$i], $fonte, [Drawing.Brushes]::Black, $caixa, $alinhamento)
+                    $x += $w
+                }
+                $y += $altura
+                $estado.linha++
+            }
+            $Pagina.HasMorePages = $false
+        })
+        $doc.Print()
+    } finally {
+        $doc.Dispose()
+        foreach ($fonte in $fonts.Values) { $fonte.Dispose() }
+        foreach ($formato in $formatos.Values) { $formato.Dispose() }
+    }
+}
+
+function Send-OrdemToPrinter($Ordem) {
+    if ($Ordem.comprovante) { Send-ComprovanteToPrinter $Ordem.comprovante; return }
+    $orientacao = @{
+        separar = 'SEPARAR - AGUARDANDO PAGAMENTO'
+        revisar = 'REVISAR - AGUARDANDO PAGAMENTO'
+        cancelar = 'CANCELAR SEPARAÇÃO'
+        liberar = 'PAGAMENTO CONFIRMADO - LIBERAR ENTREGA'
+    }[$Ordem.tipo]
+    if (!$orientacao) { throw 'Tipo de ordem desconhecido.' }
+
+    $linhas = [System.Collections.Generic.List[string]]::new()
+    $linhas.Add('ORDEM DE EXPEDIÇÃO')
+    $linhas.Add($orientacao)
+    $linhas.Add("Pedido #$($Ordem.dados.pedido) | Revisão $($Ordem.revisao)")
+    $linhas.Add("Cliente: $($Ordem.dados.cliente)")
+    if ($Ordem.dados.entrega -and $Ordem.dados.endereco_entrega) {
+        $linhas.Add("Entrega: $($Ordem.dados.endereco_entrega)")
+    }
+    if ($Ordem.dados.frete_empresa) { $linhas.Add("Transportadora: $($Ordem.dados.frete_empresa)") }
+    if ($Ordem.dados.observacoes) { $linhas.Add("Observações: $($Ordem.dados.observacoes)") }
+    if ($Ordem.tipo -in 'separar', 'revisar') {
+        $linhas.Add('')
+        foreach ($item in $Ordem.dados.itens) {
+            $qtd = ([decimal] $item.quantidade).ToString('0.###', [cultureinfo] 'pt-BR')
+            $linhas.Add("$qtd $($item.unidade) - $($item.produto)")
+        }
+    }
+
+    $doc = [System.Drawing.Printing.PrintDocument]::new()
+    $fonte = [System.Drawing.Font]::new('Arial', 9)
+    try {
+        $doc.PrinterSettings.PrinterName = $Impressora
+        if (!$doc.PrinterSettings.IsValid) { throw 'A impressora configurada não está disponível neste Windows.' }
+        $doc.DocumentName = "AquaERP Expedição $($Ordem.id)"
+        $doc.PrintController = [System.Drawing.Printing.StandardPrintController]::new()
+        $doc.DefaultPageSettings.Margins = [System.Drawing.Printing.Margins]::new(8, 8, 8, 8)
+        $estado = @{ linha = 0 }
+        $doc.add_PrintPage({
+            param($Origem, $Pagina)
+            $limites = $Pagina.MarginBounds
+            $largura = [Math]::Min($limites.Width, 252)
+            $y = [single] $limites.Top
+            while ($estado.linha -lt $linhas.Count) {
+                $linha = $linhas[$estado.linha]
+                $altura = [Math]::Ceiling($Pagina.Graphics.MeasureString($linha + ' ', $fonte, [int] $largura).Height)
+                if ($y + $altura -gt $limites.Bottom -and $y -gt $limites.Top) {
+                    $Pagina.HasMorePages = $true
+                    return
+                }
+                $caixa = [System.Drawing.RectangleF]::new($limites.Left, $y, $largura, $altura)
+                $Pagina.Graphics.DrawString($linha, $fonte, [System.Drawing.Brushes]::Black, $caixa)
+                $y += $altura
+                $estado.linha++
+            }
+            $Pagina.HasMorePages = $false
+        })
+        $doc.Print()
+    } finally {
+        $doc.Dispose()
+        $fonte.Dispose()
+    }
+}
+
+if ($OrdemLocal) {
+    [Console]::InputEncoding = [System.Text.Encoding]::UTF8
+    Send-OrdemToPrinter (ConvertFrom-Json -InputObject ([Console]::In.ReadToEnd()))
+    return
+}
+
+if ($PSCmdlet.ParameterSetName -eq 'Teste') {
+    if ($ImprimirTeste) {
+        Send-OrdemToPrinter @{
+            id = 'TESTE'; revisao = 1; tipo = 'separar'; dados = @{
+                pedido = 'TESTE'; cliente = 'Teste de impressão - sem pedido real';
+                itens = @(@{ unidade = 'unidade'; quantidade = 1; produto = 'Amostra de ordem de expedição' })
+            }
+        }
+        Write-Output 'Ordem de teste enviada à fila do Windows.'
+    } else {
+        $config = [System.Drawing.Printing.PrinterSettings]::new()
+        $config.PrinterName = $Impressora
+        [pscustomobject] @{ Impressora = $Impressora; Disponivel = $config.IsValid }
+        if (!$config.IsValid) { exit 1 }
+    }
+    return
+}
+
+if (!$SupabaseUrl.IsAbsoluteUri -or $SupabaseUrl.Scheme -ne 'https') {
+    throw 'Informe o endereço HTTPS do Supabase.'
+}
+$baseUrl = $SupabaseUrl.AbsoluteUri.TrimEnd('/')
+$headers = @{ apikey = $ChavePublicavel }
+$login = @{
+    email = $Credencial.UserName
+    password = $Credencial.GetNetworkCredential().Password
+} | ConvertTo-Json -Compress
+try {
+    $sessao = Invoke-RestMethod -Method Post -Uri "$baseUrl/auth/v1/token?grant_type=password" `
+        -Headers $headers -ContentType 'application/json' -Body $login -TimeoutSec 20
+} finally {
+    $login = $null
+    $Credencial = $null
+}
+$renovarEm = [DateTimeOffset]::UtcNow.AddSeconds($sessao.expires_in - 30)
+$conexaoConfirmada = $false
+
+while ($true) {
+    if ([DateTimeOffset]::UtcNow -ge $renovarEm) {
+        $renovacao = @{ refresh_token = $sessao.refresh_token } | ConvertTo-Json -Compress
+        $sessao = Invoke-RestMethod -Method Post -Uri "$baseUrl/auth/v1/token?grant_type=refresh_token" `
+            -Headers @{ apikey = $ChavePublicavel } -ContentType 'application/json' -Body $renovacao -TimeoutSec 20
+        $renovarEm = [DateTimeOffset]::UtcNow.AddSeconds($sessao.expires_in - 30)
+    }
+    $headers.Authorization = "Bearer $($sessao.access_token)"
+    $ordem = Invoke-RestMethod -Method Post -Uri "$baseUrl/rest/v1/rpc/tomar_ordem_expedicao" `
+        -Headers $headers -Body '{}' -ContentType 'application/json' -TimeoutSec 20
+    if (!$conexaoConfirmada) {
+        Write-Output 'Serviço conectado à fila da expedição.'
+        $conexaoConfirmada = $true
+    }
+    if (!$ordem.id) {
+        Start-Sleep -Seconds 4
+        continue
+    }
+    # Em falha, a ordem fica bloqueada para conferência, evitando reimpressão automática.
+    Send-OrdemToPrinter $ordem
+    $confirma = @{ p_id = $ordem.id; p_tentativa = $ordem.tentativa_id } | ConvertTo-Json -Compress
+    for ($tentativa = 1; $tentativa -le 3; $tentativa++) {
+        try {
+            Invoke-RestMethod -Method Post -Uri "$baseUrl/rest/v1/rpc/confirmar_envio_expedicao" `
+                -Headers $headers -Body $confirma -ContentType 'application/json' -TimeoutSec 20
+            break
+        } catch {
+            if ($tentativa -eq 3) { throw }
+            Start-Sleep -Seconds 2
+        }
+    }
+    Write-Output "Ordem $($ordem.id) enviada à fila do Windows."
+}
