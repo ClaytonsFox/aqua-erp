@@ -33,7 +33,7 @@ export default async function EmpresaPage() {
                 ? item.configuracoes_empresa[0] ?? null
                 : item.configuracoes_empresa,
             }))} />}
-          <h2 className="text-lg font-bold">Cadastro original</h2>
+          <h2 className="text-lg font-bold">Cadastro da empresa em uso</h2>
         </>}
         <p className="mb-6 text-sm text-slate-600">Dados do emitente usados nos recibos de venda e nos relatórios financeiros.</p>
         {error ? <p role="alert" className="text-red-700">Não foi possível carregar o cadastro. {error.message}</p>

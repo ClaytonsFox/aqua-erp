@@ -15,7 +15,7 @@ type Empresa = {
 
 export function EmpresasHml({ empresas }: { empresas: Empresa[] }) {
   const [lista, atualizar] = useState(empresas);
-  const [id, selecionar] = useState(empresas[0]?.id);
+  const id = empresas[0]?.id;
   const [salvando, aguardar] = useState(false);
   const [mensagem, avisar] = useState("");
   const empresa = lista.find(item => item.id === id);
@@ -44,15 +44,7 @@ export function EmpresasHml({ empresas }: { empresas: Empresa[] }) {
 
   return <section className="my-6 rounded-xl border border-teal-200 bg-teal-50 p-5 text-sm">
     <h2 className="text-lg font-bold">Parâmetros por empresa · Homologação</h2>
-    <p className="mb-4">A seleção vale apenas para este teste. Os módulos operacionais continuam usando o cadastro original.</p>
-    <label>Empresa selecionada para testes
-      <select disabled={salvando} className={campo} value={id} onChange={event => {
-        selecionar(event.target.value);
-        avisar("");
-      }}>
-        {lista.map(item => <option key={item.id} value={item.id}>{item.codigo} · {item.nome}</option>)}
-      </select>
-    </label>
+    <p className="mb-4">{empresa?.codigo} · {empresa?.nome}</p>
     {config ? <form key={id} onSubmit={salvar} onChange={() => avisar("")}>
       <fieldset disabled={salvando} className="mt-4 flex flex-wrap items-end gap-4">
         <label>Validade do orçamento (dias)

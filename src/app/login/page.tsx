@@ -17,6 +17,11 @@ export default function LoginPage() {
         setError(error?.message === "Invalid login credentials" ? "E-mail ou senha inválidos." : error?.message ?? "Não foi possível entrar.");
         return;
       }
+      if (process.env.NEXT_PUBLIC_AQUA_AMBIENTE === "homologacao") {
+        const mobile = new URLSearchParams(window.location.search).get("destino") === "venda-mobile";
+        window.location.replace(mobile ? "/selecionar-empresa?destino=venda-mobile" : "/selecionar-empresa");
+        return;
+      }
       const { data: profile } = await supabase.from("usuarios").select("status").eq("id", data.user.id).single();
       if (profile?.status !== "ativo") {
         await supabase.auth.signOut();

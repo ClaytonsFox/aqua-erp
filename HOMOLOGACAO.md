@@ -35,3 +35,16 @@ Aplicar 20270118 e 20270119 nessa ordem, exclusivamente na homologação inicial
 O contexto operacional está fixado por usuário na EMP-000001. A seleção de parâmetros não muda esse contexto. A administração global de usuários fica em consulta. Antes da liberação para clientes, implantar contexto por sessão, perfis por vínculo, provisionamento de cadastros iniciais e validação com sessões simultâneas. Nunca usar a chave de serviço em consultas comuns. O recebimento de pré-vendas via servidor exige a configuração de serviço já prevista no ERP.
 
 Executar node scripts/validar-isolamento.mjs com a base local da Fase 2. O teste simula as duas empresas em memória, inclusive a restrição do esquema auth. Na homologação, a prova com produtos temporários e filtros de vendas foi executada em transação com rollback.
+
+## Fase 5 — login e perfis por sessão
+
+Aplicar 20270120 somente após as duas migrações da Fase 4 na homologação. As instruções anteriores sobre empresa fixa e gestão em consulta são históricas. A empresa operacional agora é determinada por private.sessoes_empresa, usando os identificadores de usuário e sessão do token autenticado. A tabela contexto_operacional ficou sem uso. Não alternar contexto com scripts da Fase 4.
+
+1. Entrar em /login e escolher o vínculo autorizado. As sessões que já existiam também precisam escolher uma empresa.
+2. Conferir o código no topo, o emitente e os parâmetros em Minha empresa. Para testar em paralelo, usar navegadores distintos. As abas do mesmo navegador compartilham o login.
+3. Para trocar, usar Trocar ou sair, encerrar a sessão local e fazer novo login. A entrada de vendas preserva o destino venda-mobile quando o piloto está habilitado.
+4. Usuários permite alterar o perfil de outro membro ativo não administrador dentro das áreas autorizadas. A alteração vale na empresa selecionada, com registro em private.alteracoes_perfil_empresa. Criação de contas, novos vínculos e gestão dos administradores permanecem fora desse painel.
+
+A tabela global agora se chama contas_usuario. O ERP consulta a visão usuarios com o perfil do vínculo. Consultar a visão ao criar novas rotas. As regras de negócio continuam protegidas no banco. Novas integrações administrativas sem sessão de usuário precisam de uma estratégia própria de autorização por empresa.
+
+Verificação local com node scripts/validar-isolamento.mjs usando a base da Fase 2. O teste intercala duas sessões, altera permissões, confere encerramento e revogação de vínculo e verifica o isolamento de consultas e operações.
