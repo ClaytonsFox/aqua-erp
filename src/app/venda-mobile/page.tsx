@@ -8,7 +8,7 @@ export const instant = false;
 
 export default async function VendaMobilePage() {
   await connection();
-  if (process.env.AQUA_PRE_VENDAS_PILOTO !== "1") notFound();
+  if (process.env.NEXT_PUBLIC_AQUA_AMBIENTE !== "homologacao" && process.env.AQUA_PRE_VENDAS_PILOTO !== "1") notFound();
   const db = await createClient();
   const { data: { user } } = await db.auth.getUser();
   if (!user) redirect("/login?destino=venda-mobile");

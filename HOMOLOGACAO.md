@@ -108,3 +108,11 @@ O arquivo lógico cobre 59 tabelas operacionais da empresa, incluindo configura�
 4. O processo não substitui o banco ativo. Para retorno à operação, preservar a base atual, preparar um ambiente limpo com as migrações compatíveis, conciliar identidades, vínculos e referências e homologar a reimportação antes da troca. Não importar movimentos diretamente no ERP ativo, pois gatilhos podem repetir baixas e movimentações.
 
 Validar com node --test scripts/validar-isolamento.mjs. Antes de produção, dimensionar a retenção e implantar armazenamento automático externo com monitoramento independente.
+
+## Fase 12 — Vendas, caixa e expedição
+
+Aplicar supabase/migrations/20270128_atendimento_sessao.sql após a Fase 11 apenas na homologação. O piloto inclui o administrador ativo da EMP-000001. O caixa mantém a própria sessão e responde pela baixa e pela operação auditada. A venda preserva o vendedor de origem.
+
+Em 13/12/2026, o teste isolado em scripts/validar-isolamento.mjs simulou sessões distintas, reenvio, recebimento Pix de R$ 10,00, estoque, fila e auditoria. Na aplicação local, a sessão administrativa abriu /venda-mobile, /financeiro/pre-vendas e /estoque/expedicao. O operador confirmou a legibilidade da única via de teste nº 33 enviada manualmente à Brother HL-5250DN USB.
+
+Para validar a operação contínua, usar contas distintas de teste e uma estação cadastrada na empresa. Conferir a fila antes de iniciar scripts/iniciar-expedicao-local.ps1 com -EmpresaHml EMP-000001 e a impressora escolhida. O serviço automático ficou desligado. Validar o envio pelo celular em endereço de homologação acessível ao aparelho, o recebimento no caixa e a liberação na estação. Conferir uma única baixa financeira e de estoque e os responsáveis na auditoria.

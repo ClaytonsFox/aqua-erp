@@ -5,7 +5,7 @@ import {proteger,abrir} from '../src/lib/arquivo-backup.mjs';
 import {recuperar} from './recuperar-empresa.mjs';
 import {btree_gist} from '@electric-sql/pglite/contrib/btree_gist';
 import {PGlite} from '@electric-sql/pglite';
-import {readFileSync} from 'node:fs';
+import {readFileSync,writeFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -540,5 +540,68 @@ GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE public.usuarios TO authenticated;`);
   await sessao(7);
   assert.deepEqual(await query("select id from financeiro where descricao like 'Carga %'"),[]);
  }
+ // Fase 12. Identidades independentes e pedidos sintéticos no mesmo banco descartável.
+ await db.exec('reset role');
+ await db.exec(readFileSync('supabase/migrations/20270128_atendimento_sessao.sql','utf8'));
+ const caixa12='00000000-0000-4000-8000-000000000008';
+ const expedicao12='00000000-0000-4000-8000-000000000009';
+ const vendedor12=ids[1];
+ const entrar12=async(n,id)=>{await sessao(n);await entrar(id);};
+ for(const [id,perfil,n] of [[caixa12,'financeiro',8],[expedicao12,'estoque',9]]){
+  await db.exec('reset role');
+  await query("insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())",[id,perfil+'@example.invalid']);
+  await query("insert into auth.sessions values($1,$2)",['10000000-0000-4000-8000-00000000000'+n,id]);
+  await sessao(3);
+  await gravar('conta',{usuario:id,perfil,ativo:true});
+  await gravar('vinculo',{usuario:id,perfil,ativo:true,empresa:a.id});
+  await entrar12(n,id);await escolher(a.id);
+ }
+ await db.exec('reset role');
+ await query("insert into private.pre_venda_participantes(empresa_id,usuario_id) select $1,unnest($2::uuid[]) on conflict do nothing",[a.id,[vendedor12,caixa12,expedicao12]]);
+ await query("insert into private.expedicao_servicos(empresa_id,usuario_id) values($1,$2)",[a.id,expedicao12]);
+ // As ordens das fases anteriores não fazem parte deste turno de teste.
+ await query("update expedicao_fila set tomada_por=$2,tomada_em=now(),tentativa_id=gen_random_uuid(),enviada_em=now() where empresa_id=$1",[a.id,expedicao12]);
+ await entrar12(6,vendedor12);
+ assert.equal((await query("select acesso_app_vendas() ok"))[0].ok,true);
+ const enviar12=async()=> (await query("select id,revisao,numero from salvar_pedido_app(null,null,$1,$2,$3)",[cliente,itens11,JSON.stringify({chave_envio:'12121212-1212-4212-8212-121212121212',observacoes:'HOMOLOGACAO - SEM VALOR FISCAL'})]))[0];
+ const pv12=await enviar12();
+ assert.deepEqual(await enviar12(),pv12);
+ const atender12=async acao=>(await query("select atender_pedido_sessao($1,$2,$3,'pix',$4) id",[pv12.id,pv12.revisao,acao,conta11.id]))[0].id;
+ const retirar12=async()=> (await query('select id,tipo,pre_venda_id,tentativa_id from tomar_ordem_expedicao()'))[0];
+ const confirmar12=ordem=>query("select confirmar_envio_expedicao($1,$2)",[ordem.id,ordem.tentativa_id]);
+ await assert.rejects(atender12('iniciar'),/caixa/);
+ await assert.rejects(retirar12(),/expedição/);
+ await entrar12(9,expedicao12);
+ const separacao12=await retirar12();
+ assert.equal(separacao12.tipo,'separar');
+ assert.equal(separacao12.pre_venda_id,pv12.id);
+ assert.equal((await retirar12()).id,null);
+ await confirmar12(separacao12);
+ await assert.rejects(atender12('receber'),/caixa/);
+ await entrar12(8,caixa12);
+ await assert.rejects(atender12('receber'),/Reabra/);
+ await atender12('iniciar');
+ await atender12('devolver');
+ await atender12('iniciar');
+ const venda12=await atender12('receber');
+ assert.equal(await atender12('receber'),venda12);
+ await entrar12(9,expedicao12);
+ const liberar12=await retirar12();
+ assert.equal(liberar12.tipo,'liberar');
+ assert.equal(liberar12.pre_venda_id,pv12.id);
+ const recibo12=async()=> (await query("select comprovante_para_impressao($1,$2) c",[liberar12.id,liberar12.tentativa_id]))[0].c;
+ const cupom12=await recibo12();
+ assert.equal(cupom12.total,10);
+ assert.equal(cupom12.itens.length,1);
+ assert.equal(cupom12.condicao,'pix');
+ await confirmar12(liberar12);
+ assert.equal((await retirar12()).id,null);
+ await assert.rejects(recibo12(),/indisponível/);
+ await entrar12(5,terceiro);
+ assert.equal(await estoque11(),prod11.saldo-3);
+ assert.equal((await query('select criado_por from vendas where id=$1',[venda12]))[0].criado_por,vendedor12);
+ assert.deepEqual(await query("select b.criado_por,b.valor_efetivo::float8 valor from financeiro_baixas b join financeiro f on f.id=b.financeiro_id where f.venda_id=$1",[venda12]),[{criado_por:caixa12,valor:10}]);
+ assert.ok((await trilha(null,null,'Vendas',caixa12,'INSERT')).eventos.some(t=>t.registro===venda12));
+ if(process.env.AQUA_CUPOM_TESTE==='1')writeFileSync('.homologacao/cupom12.json',JSON.stringify({comprovante:{...cupom12,empresa:{nome:'HOMOLOGACAO - TESTE AQUAERP'},cliente:'CLIENTE FICTICIO',documento_cliente:null,vendedor:'VENDEDOR TESTE',observacoes:'TESTE - SEM VALOR FISCAL'}}));
  } finally {await db.close()}
 });

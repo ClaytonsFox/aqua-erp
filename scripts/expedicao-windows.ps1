@@ -6,6 +6,10 @@ param(
     [switch] $ImprimirTeste,
     [Parameter(Mandatory, ParameterSetName = 'OrdemLocal')]
     [switch] $OrdemLocal,
+    [Parameter(ParameterSetName = 'OrdemLocal')]
+    [string] $Previa,
+    [Parameter(ParameterSetName = 'Fila')]
+    [string] $EmpresaHml,
     [Parameter(Mandatory, ParameterSetName = 'Fila')]
     [uri] $SupabaseUrl,
     [Parameter(Mandatory, ParameterSetName = 'Fila')]
@@ -92,13 +96,16 @@ function Send-ComprovanteToPrinter($Comprovante) {
         $doc.PrinterSettings.PrinterName = $Impressora
         if (!$doc.PrinterSettings.IsValid) { throw 'A impressora configurada não está disponível neste Windows.' }
         $doc.DocumentName = "AquaERP Comprovante $($Comprovante.numero)"
+        $doc.PrinterSettings.Copies = 1
         $doc.PrintController = [Drawing.Printing.StandardPrintController]::new()
-        $doc.DefaultPageSettings.Margins = [Drawing.Printing.Margins]::new(8, 8, 8, 8)
+        if ($Previa) { $doc.PrintController = [Drawing.Printing.PreviewPrintController]::new() }
+        $margem = if ($doc.DefaultPageSettings.PaperSize.Width -gt 500) { 50 } else { 8 }
+        $doc.DefaultPageSettings.Margins = [Drawing.Printing.Margins]::new($margem, $margem, $margem, $margem)
         $estado = @{ linha = 0 }
         $doc.add_PrintPage({
             param($Origem, $Pagina)
             $limites = $Pagina.MarginBounds
-            $largura = [Math]::Min($limites.Width, 252)
+            $largura = if ($limites.Width -gt 500) { $limites.Width } else { [Math]::Min($limites.Width, 252) }
             $y = [single] $limites.Top
             while ($estado.linha -lt $linhas.Count) {
                 $r = $linhas[$estado.linha]
@@ -131,6 +138,18 @@ function Send-ComprovanteToPrinter($Comprovante) {
             $Pagina.HasMorePages = $false
         })
         $doc.Print()
+        if ($Previa) {
+            $paginas = $doc.PrintController.GetPreviewPageInfo()
+            if ($paginas.Count -ne 1) { throw 'A prévia do teste exige uma página.' }
+            $img = [Drawing.Bitmap]::new(827, 1169)
+            $canvas = [Drawing.Graphics]::FromImage($img)
+            try {
+                $canvas.Clear([Drawing.Color]::White)
+                $canvas.DrawImage($paginas[0].Image, 0, 0, $img.Width, $img.Height)
+            } finally { $canvas.Dispose() }
+            try { $img.Save($Previa, [Drawing.Imaging.ImageFormat]::Png) }
+            finally { $img.Dispose(); $paginas[0].Image.Dispose() }
+        }
     } finally {
         $doc.Dispose()
         foreach ($fonte in $fonts.Values) { $fonte.Dispose() }
@@ -203,7 +222,9 @@ function Send-OrdemToPrinter($Ordem) {
 
 if ($OrdemLocal) {
     [Console]::InputEncoding = [System.Text.Encoding]::UTF8
-    Send-OrdemToPrinter (ConvertFrom-Json -InputObject ([Console]::In.ReadToEnd()))
+    $pedidoLocal = ConvertFrom-Json -InputObject ([Console]::In.ReadToEnd())
+    if ($Previa -and !$pedidoLocal.comprovante) { throw 'Informe um comprovante para gerar a prévia.' }
+    Send-OrdemToPrinter $pedidoLocal
     return
 }
 
@@ -229,6 +250,8 @@ if (!$SupabaseUrl.IsAbsoluteUri -or $SupabaseUrl.Scheme -ne 'https') {
     throw 'Informe o endereço HTTPS do Supabase.'
 }
 $baseUrl = $SupabaseUrl.AbsoluteUri.TrimEnd('/')
+if ($baseUrl -eq 'https://ahhzlqpihwxacmlgughe.supabase.co' -and $EmpresaHml -notmatch '^EMP-[0-9]{6,}$') { throw 'Informe a empresa de homologação.' }
+if ($EmpresaHml -and $baseUrl -ne 'https://ahhzlqpihwxacmlgughe.supabase.co') { throw 'Projeto de homologação inválido.' }
 $headers = @{ apikey = $ChavePublicavel }
 $login = @{
     email = $Credencial.UserName
@@ -242,6 +265,15 @@ try {
     $Credencial = $null
 }
 $renovarEm = [DateTimeOffset]::UtcNow.AddSeconds($sessao.expires_in - 30)
+if ($EmpresaHml) {
+    $headers.Authorization = "Bearer $($sessao.access_token)"
+    $empresas = Invoke-RestMethod -Method Post -Uri "$baseUrl/rest/v1/rpc/empresas_da_sessao" -Headers $headers -Body '{}' -ContentType 'application/json' -TimeoutSec 20
+    $destino = @($empresas | Where-Object { $_.codigo -eq $EmpresaHml })
+    if ($destino.Count -ne 1) { throw 'Empresa indisponível para esta estação.' }
+    $dados = @{ p_empresa = $destino[0].id } | ConvertTo-Json -Compress
+    $escolhida = Invoke-RestMethod -Method Post -Uri "$baseUrl/rest/v1/rpc/selecionar_empresa" -Headers $headers -Body $dados -ContentType 'application/json' -TimeoutSec 20
+    if ($escolhida -ne $destino[0].id) { throw 'Empresa não confirmada.' }
+}
 $conexaoConfirmada = $false
 
 while ($true) {
@@ -263,6 +295,13 @@ while ($true) {
         continue
     }
     # Em falha, a ordem fica bloqueada para conferência, evitando reimpressão automática.
+    if ($EmpresaHml -and $ordem.tipo -eq 'liberar') {
+        $dados = @{ p_id = $ordem.id; p_tentativa = $ordem.tentativa_id } | ConvertTo-Json -Compress
+        $cupom = Invoke-RestMethod -Method Post -Uri "$baseUrl/rest/v1/rpc/comprovante_para_impressao" -Headers $headers -Body $dados -ContentType 'application/json' -TimeoutSec 20
+        if (!$cupom.numero) { throw 'Confira o comprovante antes de liberar.' }
+        $cupom.empresa.nome = "HOMOLOGAÇÃO · $EmpresaHml"
+        $ordem | Add-Member -NotePropertyName comprovante -NotePropertyValue $cupom
+    }
     Send-OrdemToPrinter $ordem
     $confirma = @{ p_id = $ordem.id; p_tentativa = $ordem.tentativa_id } | ConvertTo-Json -Compress
     for ($tentativa = 1; $tentativa -le 3; $tentativa++) {

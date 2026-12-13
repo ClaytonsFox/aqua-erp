@@ -40,7 +40,7 @@ export default async function FinanceiroPage({ searchParams }: { searchParams: P
       <Sidebar perfil={profile} />
       <main className="min-w-0 flex-1 p-6 lg:p-10">
         {podeAcessar(profile,"estoque") && <Link href="/estoque/compras" className="btn mb-4 mr-2">Nova compra</Link>}
-        {piloto.data === true && process.env.SUPABASE_SERVICE_ROLE_KEY &&
+        {piloto.data === true && (process.env.NEXT_PUBLIC_AQUA_AMBIENTE === "homologacao" || process.env.SUPABASE_SERVICE_ROLE_KEY) &&
           <Link href="/financeiro/pre-vendas" className="btn mb-4">Recebimento de pré-vendas</Link>}
         {error ? <p role="alert">Não foi possível abrir o Financeiro. {error.message}</p>
           : <Financeiro key={paymentId ?? novo ?? "financeiro"} initialTitle={payment?.data?.[0]} newExpense={novo === "despesa"} requestedPayment={Boolean(baixa)}

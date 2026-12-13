@@ -22,7 +22,7 @@ export default async function FinanceiroPreVendasPage() {
       <h1 className="text-2xl font-bold">Financeiro · Recebimento de pré-vendas</h1>
       <Link className="btn" href="/financeiro">Voltar ao Financeiro</Link>
     </header>
-    {process.env.SUPABASE_SERVICE_ROLE_KEY
+    {process.env.NEXT_PUBLIC_AQUA_AMBIENTE === "homologacao" || process.env.SUPABASE_SERVICE_ROLE_KEY
       ? <FilaFinanceira operador={user.id} />
       : <p>O recebimento de pré-vendas está disponível no Financeiro do computador do ERP.</p>}
   </main>;

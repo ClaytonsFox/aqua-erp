@@ -1,4 +1,5 @@
-﻿# O formulário recebe a senha em memória. Nenhuma credencial é gravada.
+﻿param([string] $EmpresaHml, [string] $Impressora = 'Bematech MP-4200 HS')
+# O formulário recebe a senha em memória. Nenhuma credencial é gravada.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
@@ -70,7 +71,7 @@ try {
     }
 
     $etapa = 'conexão com a fila'
-    & (Join-Path $PSScriptRoot 'expedicao-windows.ps1') -SupabaseUrl $url -ChavePublicavel $chave -Credencial $credencial
+    & (Join-Path $PSScriptRoot 'expedicao-windows.ps1') -SupabaseUrl $url -ChavePublicavel $chave -Credencial $credencial -EmpresaHml $EmpresaHml -Impressora $Impressora
 } catch {
     Write-Error "O serviço da expedição parou na etapa '$etapa' ($($_.Exception.GetType().Name), linha $($_.InvocationInfo.ScriptLineNumber))."
 } finally {

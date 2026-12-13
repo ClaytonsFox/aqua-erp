@@ -30,7 +30,7 @@ export function Sidebar({ perfil, compact = false }: { perfil: unknown; compact?
         <div><b className="text-lg">AquaERP</b><p className="text-xs text-teal-200">Gestão aquícola</p></div>
       </div>
       <nav className="space-y-1">
-        {process.env.AQUA_PRE_VENDAS_PILOTO === "1" && podeAcessar(perfil, "vendas") &&
+        {(process.env.NEXT_PUBLIC_AQUA_AMBIENTE === "homologacao" || process.env.AQUA_PRE_VENDAS_PILOTO === "1") && podeAcessar(perfil, "vendas") &&
           <Link href="/venda-mobile" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-teal-50 hover:bg-white/10">
             <ReceiptText size={19} /> App de vendas
           </Link>}
