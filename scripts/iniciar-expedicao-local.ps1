@@ -28,7 +28,7 @@ try {
 
     $descricao = [Windows.Forms.Label]::new()
     $descricao.SetBounds(16, 12, 390, 38)
-    $descricao.Text = 'Entre com sua conta do AquaERP para conectar a Bematech do caixa.'
+    $descricao.Text = "AquaERP $EmpresaHml - Conectar impressora $Impressora"
     $form.Controls.Add($descricao)
 
     $rotuloEmail = [Windows.Forms.Label]::new()

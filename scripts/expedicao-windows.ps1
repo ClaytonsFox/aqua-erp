@@ -7,7 +7,7 @@ param(
     [Parameter(Mandatory, ParameterSetName = 'OrdemLocal')]
     [switch] $OrdemLocal,
     [Parameter(ParameterSetName = 'OrdemLocal')]
-    [string] $Previa,
+    [ValidateNotNullOrEmpty()][string] $Previa,
     [Parameter(ParameterSetName = 'Fila')]
     [string] $EmpresaHml,
     [Parameter(Mandatory, ParameterSetName = 'Fila')]
@@ -20,6 +20,23 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
+
+function Invoke-DocumentoExpedicao($doc) {
+        if ($Previa) { $doc.PrintController = [Drawing.Printing.PreviewPrintController]::new() }
+        $doc.Print()
+        if ($Previa) {
+            $paginas = $doc.PrintController.GetPreviewPageInfo()
+            if ($paginas.Count -ne 1) { throw 'A prévia do teste exige uma página.' }
+            $img = [Drawing.Bitmap]::new(827, 1169)
+            $canvas = [Drawing.Graphics]::FromImage($img)
+            try {
+                $canvas.Clear([Drawing.Color]::White)
+                $canvas.DrawImage($paginas[0].Image, 0, 0, $img.Width, $img.Height)
+            } finally { $canvas.Dispose() }
+            try { $img.Save($Previa, [Drawing.Imaging.ImageFormat]::Png) }
+            finally { $img.Dispose(); $paginas[0].Image.Dispose() }
+        }
+}
 
 function Send-ComprovanteToPrinter($Comprovante) {
     $cultura = [cultureinfo] 'pt-BR'
@@ -42,7 +59,12 @@ function Send-ComprovanteToPrinter($Comprovante) {
     & $linha @('COMPROVANTE NÃO FISCAL') 'central-negrito'
     & $linha @('') 'divisor'
     $data = [datetime]::ParseExact($Comprovante.data, 'yyyy-MM-dd', $cultura).ToString('dd/MM/yyyy', $cultura)
-    $hora = [TimeZoneInfo]::ConvertTime([DateTimeOffset]::Parse($Comprovante.criado_em), [TimeZoneInfo]::FindSystemTimeZoneById('E. South America Standard Time')).ToString('HH:mm:ss')
+    $instante = if ($Comprovante.criado_em -is [datetime]) {
+        [DateTimeOffset] $Comprovante.criado_em
+    } else {
+        [DateTimeOffset]::Parse($Comprovante.criado_em, [cultureinfo]::InvariantCulture)
+    }
+    $hora = [TimeZoneInfo]::ConvertTime($instante, [TimeZoneInfo]::FindSystemTimeZoneById('E. South America Standard Time')).ToString('HH:mm:ss')
     & $linha @("Data: $data", "Hora: $hora") 'normal' @(0.55, 0.45)
     & $linha @("Pedido/Venda: #$($Comprovante.numero)")
     if ($Comprovante.vendedor) { & $linha @("Vendedor: $($Comprovante.vendedor)") }
@@ -98,7 +120,6 @@ function Send-ComprovanteToPrinter($Comprovante) {
         $doc.DocumentName = "AquaERP Comprovante $($Comprovante.numero)"
         $doc.PrinterSettings.Copies = 1
         $doc.PrintController = [Drawing.Printing.StandardPrintController]::new()
-        if ($Previa) { $doc.PrintController = [Drawing.Printing.PreviewPrintController]::new() }
         $margem = if ($doc.DefaultPageSettings.PaperSize.Width -gt 500) { 50 } else { 8 }
         $doc.DefaultPageSettings.Margins = [Drawing.Printing.Margins]::new($margem, $margem, $margem, $margem)
         $estado = @{ linha = 0 }
@@ -137,19 +158,7 @@ function Send-ComprovanteToPrinter($Comprovante) {
             }
             $Pagina.HasMorePages = $false
         })
-        $doc.Print()
-        if ($Previa) {
-            $paginas = $doc.PrintController.GetPreviewPageInfo()
-            if ($paginas.Count -ne 1) { throw 'A prévia do teste exige uma página.' }
-            $img = [Drawing.Bitmap]::new(827, 1169)
-            $canvas = [Drawing.Graphics]::FromImage($img)
-            try {
-                $canvas.Clear([Drawing.Color]::White)
-                $canvas.DrawImage($paginas[0].Image, 0, 0, $img.Width, $img.Height)
-            } finally { $canvas.Dispose() }
-            try { $img.Save($Previa, [Drawing.Imaging.ImageFormat]::Png) }
-            finally { $img.Dispose(); $paginas[0].Image.Dispose() }
-        }
+        Invoke-DocumentoExpedicao $doc
     } finally {
         $doc.Dispose()
         foreach ($fonte in $fonts.Values) { $fonte.Dispose() }
@@ -168,6 +177,7 @@ function Send-OrdemToPrinter($Ordem) {
     if (!$orientacao) { throw 'Tipo de ordem desconhecido.' }
 
     $linhas = [System.Collections.Generic.List[string]]::new()
+    if ($EmpresaHml) { $linhas.Add("HOMOLOGAÇÃO - $EmpresaHml - SEM VALOR FISCAL") }
     $linhas.Add('ORDEM DE EXPEDIÇÃO')
     $linhas.Add($orientacao)
     $linhas.Add("Pedido #$($Ordem.dados.pedido) | Revisão $($Ordem.revisao)")
@@ -192,7 +202,9 @@ function Send-OrdemToPrinter($Ordem) {
         if (!$doc.PrinterSettings.IsValid) { throw 'A impressora configurada não está disponível neste Windows.' }
         $doc.DocumentName = "AquaERP Expedição $($Ordem.id)"
         $doc.PrintController = [System.Drawing.Printing.StandardPrintController]::new()
-        $doc.DefaultPageSettings.Margins = [System.Drawing.Printing.Margins]::new(8, 8, 8, 8)
+        $doc.PrinterSettings.Copies = 1
+        $margem = if ($doc.DefaultPageSettings.PaperSize.Width -gt 500) { 50 } else { 8 }
+        $doc.DefaultPageSettings.Margins = [Drawing.Printing.Margins]::new($margem, $margem, $margem, $margem)
         $estado = @{ linha = 0 }
         $doc.add_PrintPage({
             param($Origem, $Pagina)
@@ -213,7 +225,7 @@ function Send-OrdemToPrinter($Ordem) {
             }
             $Pagina.HasMorePages = $false
         })
-        $doc.Print()
+        Invoke-DocumentoExpedicao $doc
     } finally {
         $doc.Dispose()
         $fonte.Dispose()
@@ -223,7 +235,8 @@ function Send-OrdemToPrinter($Ordem) {
 if ($OrdemLocal) {
     [Console]::InputEncoding = [System.Text.Encoding]::UTF8
     $pedidoLocal = ConvertFrom-Json -InputObject ([Console]::In.ReadToEnd())
-    if ($Previa -and !$pedidoLocal.comprovante) { throw 'Informe um comprovante para gerar a prévia.' }
+    if ($Previa) { $EmpresaHml = 'TESTE LOCAL' }
+    if ($Previa -and $pedidoLocal.comprovante) { $pedidoLocal.comprovante.empresa.nome = 'HOMOLOGAÇÃO - TESTE LOCAL' }
     Send-OrdemToPrinter $pedidoLocal
     return
 }

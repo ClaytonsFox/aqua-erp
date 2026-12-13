@@ -6,6 +6,16 @@ import { createClient } from "@/lib/supabase/client";
 import { categoriasEstoque } from "@/lib/categorias-estoque";
 import { camposFaixas, cotarProduto, lerQuantidade, totalEmCentavos, type ProdutoComPrecos } from "@/lib/precos-progressivos";
 
+// Em redes locais sem HTTPS, randomUUID pode estar indisponível no celular.
+function novaChaveEnvio() {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+}
+
 type Cliente = { id: string; nome_razao_social: string; endereco: string | null; cidade: string | null; estado: string | null };
 type Produto = ProdutoComPrecos & { id: string; nome: string; codigo: string | null; categoria: string; unidade_medida: string };
 type Linha = { produto: Produto; quantidade: number; desconto: number };
@@ -193,7 +203,7 @@ export function VendasMobile({ usuario, nome, podeDescontar }: { usuario: string
     if (ocupado || !cliente || !itens.length || !dados.condicao_sugerida || (dados.entrega && !dados.endereco_entrega.trim())) return;
     if (!online) { setErro("Sem conexão. Mantenha o pedido aberto e tente novamente quando estiver online."); return; }
     setErro(""); setOcupado(true);
-    const chave = chaveEnvio ?? crypto.randomUUID();
+    const chave = chaveEnvio ?? novaChaveEnvio();
     setChaveEnvio(chave);
     try {
       const { error } = await db.rpc(recuperando ? "recuperar_pedido_app" : "salvar_pedido_app",{

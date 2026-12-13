@@ -116,3 +116,16 @@ Aplicar supabase/migrations/20270128_atendimento_sessao.sql após a Fase 11 apen
 Em 13/12/2026, o teste isolado em scripts/validar-isolamento.mjs simulou sessões distintas, reenvio, recebimento Pix de R$ 10,00, estoque, fila e auditoria. Na aplicação local, a sessão administrativa abriu /venda-mobile, /financeiro/pre-vendas e /estoque/expedicao. O operador confirmou a legibilidade da única via de teste nº 33 enviada manualmente à Brother HL-5250DN USB.
 
 Para validar a operação contínua, usar contas distintas de teste e uma estação cadastrada na empresa. Conferir a fila antes de iniciar scripts/iniciar-expedicao-local.ps1 com -EmpresaHml EMP-000001 e a impressora escolhida. O serviço automático ficou desligado. Validar o envio pelo celular em endereço de homologação acessível ao aparelho, o recebimento no caixa e a liberação na estação. Conferir uma única baixa financeira e de estoque e os responsáveis na auditoria.
+
+## Fase 13 — Ensaio operacional
+
+Para reproduzir as prévias no PowerShell 7, executar na raiz da homologação com a estrutura de teste já preparada.
+
+```powershell
+$env:AQUA_FILA_TESTE='1'
+node --test scripts/validar-isolamento.mjs
+if ($LASTEXITCODE) { throw 'Teste interrompido' }
+./scripts/validar-previas-expedicao.ps1 -Impressora 'Brother HL-5250DN series'
+```
+
+Os arquivos separar13.png e liberar13.png em .homologacao usam dados fictícios. A geração local não consome a fila remota. Para validar o funcionamento físico, confirmar a empresa, a estação autorizada e a fila antes do envio. Usar apenas contas de teste. Duas sessões da mesma conta não comprovam segregação de funções.
