@@ -27,3 +27,11 @@ Em Minha empresa, alterne entre os códigos e confira a validade de 7 e 15 dias.
 Os contadores privados ainda não alimentam documentos. Antes de liberar outras empresas ou usuários, isolar os módulos operacionais, as funções SQL, relatórios e exportações por empresa. O login ainda é global.
 
 Para validar localmente, disponibilize em `.homologacao/base.sql` o esquema sem dados da Fase 2 e execute `node scripts/validar-multiempresa.mjs`. O teste usa PGlite em memória e usuários fictícios.
+
+## Fase 4 — isolamento operacional
+
+Aplicar 20270118 e 20270119 nessa ordem, exclusivamente na homologação inicial da Fase 3. A segunda migração adapta as funções ao esquema auth restrito do Supabase. O papel aqua_operacao não tem login nem permissão de ignorar RLS. As 53 tabelas com escopo_empresa usam a empresa do contexto privado e validam referências compostas. As rotinas de negócio com SECURITY DEFINER devem continuar sob aqua_operacao. Verificar proprietário e políticas após cada alteração.
+
+O contexto operacional está fixado por usuário na EMP-000001. A seleção de parâmetros não muda esse contexto. A administração global de usuários fica em consulta. Antes da liberação para clientes, implantar contexto por sessão, perfis por vínculo, provisionamento de cadastros iniciais e validação com sessões simultâneas. Nunca usar a chave de serviço em consultas comuns. O recebimento de pré-vendas via servidor exige a configuração de serviço já prevista no ERP.
+
+Executar node scripts/validar-isolamento.mjs com a base local da Fase 2. O teste simula as duas empresas em memória, inclusive a restrição do esquema auth. Na homologação, a prova com produtos temporários e filtros de vendas foi executada em transação com rollback.

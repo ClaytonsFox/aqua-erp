@@ -14,6 +14,7 @@ export default async function UsuariosPage() {
   }
   const { supabase, perfil, usuarioId } = sessao;
 
+  const multiempresa = process.env.NEXT_PUBLIC_AQUA_AMBIENTE === "homologacao";
   const [usuarios,historico] = await Promise.all([
     supabase.from("usuarios").select(camposUsuario).order("nome"),
     supabase.rpc("historico_gestao_usuarios"),
@@ -22,8 +23,9 @@ export default async function UsuariosPage() {
     <Sidebar perfil={perfil} />
     <main className="min-w-0 flex-1 p-6 lg:p-10">
       <header className="mb-8"><h1 className="text-3xl font-bold">Usuários</h1>
-        <p className="mt-2 text-slate-500">Cadastre e gerencie os acessos da equipe.</p></header>
+        <p className="mt-2 text-slate-500">{multiempresa ? "Somente consulta durante a migração de permissões por empresa." : "Cadastre e gerencie os acessos da equipe."}</p></header>
       {usuarios.error ? <p role="alert">Não foi possível carregar os usuários.</p>
+        : multiempresa ? <ul>{usuarios.data?.map(u => <li className="border-b py-3" key={u.id}>{u.nome} · {u.nivel_acesso} · {u.status}</li>)}</ul>
         : <UsuariosForm users={usuarios.data ?? []} currentUserId={usuarioId} historico={(historico.data ?? []) as EventoAcesso[]}
           erroHistorico={!!historico.error} />}
     </main>

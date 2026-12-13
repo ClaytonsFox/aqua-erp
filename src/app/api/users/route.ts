@@ -3,6 +3,9 @@ import { sessaoAdministrativa } from "@/lib/seguranca-admin";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export async function POST(request: Request) {
+  if (process.env.NEXT_PUBLIC_AQUA_AMBIENTE === "homologacao") {
+    return Response.json({ error: "O cadastro global está indisponível durante a migração multiempresa." }, { status: 403 });
+  }
   let etapa = "verificar_sessao";
   try {
     return await cadastrarUsuario(request, valor => { etapa = valor; });

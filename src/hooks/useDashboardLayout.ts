@@ -82,7 +82,7 @@ export function useDashboardLayout(userId: string, userRole: DashboardRole) {
     try {
       const { error } = await createClient().from("user_dashboard_preferences").upsert({
         user_id: userId, role: userRole, layout_config: draft, updated_at: new Date().toISOString(),
-      }, { onConflict: "user_id" });
+      }, { onConflict: process.env.NEXT_PUBLIC_AQUA_AMBIENTE === "homologacao" ? "empresa_id,user_id" : "user_id" });
       if (error) throw error;
       setSaved(draft);
       return true;
