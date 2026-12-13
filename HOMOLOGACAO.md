@@ -1,5 +1,9 @@
 # Homologação local do AquaERP
 
+Consulte o [diagnóstico da Fase 11](FASE-11.md) para o estado atual, critérios de liberação e testes. As etapas abaixo documentam a evolução do ambiente.
+
+## Fases 1 e 2 — preparação e comparação estrutural
+
 Use uma cópia independente, sem arquivos de ambiente do piloto. Não inicie o serviço de expedição. A página local serve apenas o relatório e não inicializa o Next.js nem faz chamadas ao Supabase.
 
 1. Instale as dependências com `npm ci --ignore-scripts`.
@@ -12,9 +16,9 @@ O relatório não comprova isolamento multiempresa em um banco compartilhado, au
 
 ## Aplicação local conectada à homologação Supabase
 
-Na pasta independente use .env.local com NEXT_PUBLIC_AQUA_AMBIENTE=homologacao e as variáveis NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY do projeto AquaERP-Homologacao. A validação do Next verifica o endereço quando o marcador está ativo. Não use credenciais de produção. Não habilite backup, expedição ou chave administrativa neste ambiente.
+Na pasta independente use .env.local com NEXT_PUBLIC_AQUA_AMBIENTE=homologacao e as variáveis NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY do projeto AquaERP-Homologacao. A validação do Next verifica o endereço quando o marcador está ativo. Não use credenciais de produção. Mantenha desativados o dump global do piloto, a expedição física e a chave administrativa. A fase 10 habilita cópias por empresa.
 
-Use npm run dev:hml para desenvolver na porta 3101 quando livre. O painel estrutural temporário continua separado na porta 3100. A autenticação exige um usuário exclusivo de teste autorizado. A primeira ativação administrativa permanece pendente.
+Use npm run dev:hml para desenvolver na porta 3101 quando livre. O painel estrutural temporário continua separado na porta 3100. A autenticação exige um usuário exclusivo de teste autorizado. A ativação administrativa desta instância já foi realizada.
 
 O arquivo supabase/teste-homologacao.sql confere a estrutura sem gravar. O gerador scripts/gerar-estrutura-hml.mjs só prepara uma instalação inicial, já realizada nesta instância. Usa .homologacao/cloud.sql extraído com pg_restore --schema-only --no-owner -n public -n private, com privilégios. A saída local instalar.txt é para revisão em base vazia. Não execute novamente no banco instalado. Não inclui dados, catálogos iniciais ou usuários do piloto.
 

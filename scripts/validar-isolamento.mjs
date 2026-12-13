@@ -438,5 +438,107 @@ GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE public.usuarios TO authenticated;`);
   assert.equal((await query("select count(*)::int n from private.copias_empresa where empresa_id=$1 and diaria=$2",[a.id,diaria]))[0].n,limite);
  }
  assert.equal((await query("select count(*)::int n from private.copias_empresa where empresa_id=$1",[b.id]))[0].n,1);
+ await db.exec(readFileSync('supabase/migrations/20270126_categoria_inicial.sql','utf8'));
+ await db.exec(readFileSync('supabase/migrations/20270127_plano_inicial.sql','utf8'));
+ // Fase 11 — transações sintéticas após a instalação de todas as migrações.
+ await query("insert into private.pre_venda_participantes(usuario_id,empresa_id) values ($1,$2)",[terceiro,a.id]);
+ await sessao(5);await entrar(terceiro);
+ await query("update configuracoes_empresa set bloquear_inadimplente=false");
+ const [prod11]=await query("select id,estoque_atual::int saldo from produtos where nome='Teste Alfa'");
+ const [conta11]=await query("insert into contas_financeiras(nome,tipo) values('Banco HML','conta_corrente') returning id");
+ const saldo11=async()=>Number((await query("select saldo_atual from contas_financeiras where id=$1",[conta11.id]))[0].saldo_atual);
+ const estoque11=async()=>Number((await query("select estoque_atual from produtos where id=$1",[prod11.id]))[0].estoque_atual);
+ const itens11=JSON.stringify([{produto_id:prod11.id,quantidade:1,preco_unitario:10,desconto:0}]);
+ const enviar11=async()=> (await query("select id,revisao from salvar_pedido_app(null,null,$1,$2,$3)",[cliente,itens11,JSON.stringify({chave_envio:'11111111-1111-4111-8111-111111111111'})]))[0];
+ const pedido11=await enviar11();
+ assert.equal((await enviar11()).id,pedido11.id);
+ assert.equal(await estoque11(),prod11.saldo);
+ await query("select travar_pre_venda_caixa($1,$2,true)",[pedido11.id,pedido11.revisao]);
+ const caixa11=()=>query("select converter_pre_venda($1,$2,'pix',$3) id",[pedido11.id,pedido11.revisao,conta11.id]);
+ const [pix11]=await caixa11();
+ assert.ok(pix11.id);
+ assert.deepEqual(await caixa11(),[pix11]);
+ assert.equal(await saldo11(),0);
+ assert.equal(Number((await query("select sum(valor_efetivo) n from financeiro_baixas where conta_financeira_id=$1 and estornado_em is null",[conta11.id]))[0].n),10);
+ assert.equal(await estoque11(),prod11.saldo-1);
+ const [plano11]=await query("insert into adquirentes_cartoes(nome,conta_financeira_id,taxa_credito_parcelado,modalidade,prazo_recebimento_dias,regra_prazo) values ('Stone HML',$1,3,'cartao_credito_parcelado',30,'dias_por_parcela') returning id",[conta11.id]);
+ const [venda11]=await query("select id,total from registrar_venda_erp($1,current_date,'cartao_credito_parcelado',3,$2,false,true,false,null,$3,null,0)",[cliente,plano11.id,itens11]);
+ const receber11=()=>query("select receber_cartao_integral($1,10,'cartao_credito_parcelado',$2,3)",[venda11.id,plano11.id]);
+ await receber11();
+ await assert.rejects(receber11(),/já recebida/);
+ const repasses11=await query("select id,valor_liquido,valor_taxa,valor_bruto from financeiro where venda_id=$1 and status<>'cancelado' order by numero_parcela",[venda11.id]);
+ assert.equal(repasses11.length,3);
+ for(const [campo,total] of [['valor_bruto',1000],['valor_taxa',30],['valor_liquido',970]]){
+   assert.equal(repasses11.reduce((n,r)=>n+Math.round(Number(r[campo])*100),0),total);
+ }
+ assert.equal(await saldo11(),0);
+ assert.equal(Number((await query("select sum(valor_efetivo) n from financeiro_baixas where conta_financeira_id=$1 and estornado_em is null",[conta11.id]))[0].n),10);
+ const importar11=async()=> (await query("select importar_extrato($1,'teste.csv','csv',jsonb_build_array(jsonb_build_object('identificador','HML-11','data',current_date,'descricao','Stone teste','valor',9.70))) n",[conta11.id]))[0].n;
+ assert.equal(await importar11(),1);
+ assert.equal(await importar11(),0);
+ const [extrato11]=await query("select id from extratos_linhas where identificador_externo='HML-11'");
+ const conciliar11=()=>query("select conciliar_repasses_cartao($1,$2::uuid[])",[extrato11.id,repasses11.map(r=>r.id)]);
+ await conciliar11();
+ await assert.rejects(conciliar11());
+ assert.equal(await saldo11(),9.70);
+ assert.equal(Number((await query("select sum(valor_efetivo) n from financeiro_baixas where conta_financeira_id=$1 and estornado_em is null",[conta11.id]))[0].n),19.70);
+ await query("select desfazer_repasses_cartao($1,'Estorno do teste de homologação')",[extrato11.id]);
+ assert.equal(await saldo11(),0);
+ assert.equal(Number((await query("select sum(valor_efetivo) n from financeiro_baixas where conta_financeira_id=$1 and estornado_em is null",[conta11.id]))[0].n),10);
+ await conciliar11();
+ assert.equal(await saldo11(),9.70);
+ assert.equal(Number((await query("select sum(valor_efetivo) n from financeiro_baixas where conta_financeira_id=$1 and estornado_em is null",[conta11.id]))[0].n),19.70);
+ assert.equal(await estoque11(),prod11.saldo-2);
+ await sessao(7);
+ assert.deepEqual(await query("select id from vendas where id=$1",[venda11.id]),[]);
+ assert.deepEqual(await query("select id from contas_financeiras where id=$1",[conta11.id]),[]);
+ await db.exec('reset role');
+ assert.equal((await query("select count(*)::int n from plano_contas_gerencial where empresa_id=$1",[a.id]))[0].n,44);
+
+ await sessao(3);
+ await gravar('empresa',{...assinatura,nome:'Nova fazenda 11'});
+ await db.exec('reset role');
+ assert.equal((await query("select count(*)::int n from plano_contas_gerencial p join empresas e on p.empresa_id=e.id where e.nome='Nova fazenda 11'"))[0].n,44);
+ assert.equal((await query("select count(*)::int n from classificacao_produto_dre p join empresas e on p.empresa_id=e.id where e.nome='Nova fazenda 11'"))[0].n,5);
+ assert.equal((await query("select count(*)::int n from categorias_financeiras c join empresas e on c.empresa_id=e.id where e.nome='Nova fazenda 11' and c.codigo='compra-estoque-revenda' and c.compra_estoque and c.ativo"))[0].n,1);
+ await sessao(5);await entrar(terceiro);
+ const [forn11]=await query("insert into clientes_fornecedores(tipo,nome_razao_social) values('fornecedor','Fornecedor 11') returning id");
+ const [p11]=await query("insert into produtos(nome,categoria,unidade_medida,preco_venda) values ('Insumo 11','racao','kg',25) returning id");
+ const [datas11]=await query("select d::text hoje,(d+7)::text sete,(d+15)::text quinze,(d+21)::text vinte from (select (now() at time zone 'America/Sao_Paulo')::date d) t");
+ const dados11={fornecedor:forn11.id,documento:'HML-11',entrada:datas11.hoje,emissao:datas11.hoje,frete:12,despesas:3,seguro:1,desconto:6,total:110,
+  itens:[{produto_id:p11.id,quantidade:10,custo:10}],boletos:[{vencimento:datas11.sete,valor:40},{vencimento:datas11.quinze,valor:40},{vencimento:datas11.vinte,valor:30}]};
+ const comprar11=d=>query("select registrar_compra_boletos('11111111-1111-4111-8111-111111111112',$1) id",[JSON.stringify(d)]);
+ await assert.rejects(comprar11({...dados11,boletos:dados11.boletos.slice(0,2)}),/boletos devem somar/);
+ const [compra11]=await comprar11(dados11);
+ await assert.rejects(comprar11(dados11),/já registrado/);
+ assert.deepEqual(await query("select estoque_atual::int qtd,custo_medio::float8 custo from produtos where id=$1",[p11.id]),[{qtd:10,custo:11}]);
+ assert.deepEqual(await query("select vencimento::text,valor_original::int valor from financeiro where compra_id=$1 and tipo='pagar' order by vencimento",[compra11.id]),dados11.boletos);
+ const [dre11]=await query("select dados_dre_gerencial(current_date-1,current_date+1) d");
+ assert.equal(dre11.d.contas.find(c=>c.codigo==='5.02.02').valor,-0.30);
+ assert.equal(dre11.d.contas.find(c=>c.codigo==='1.02').valor,20);
+ await assert.rejects(query("insert into categorias_financeiras(nome,codigo,conta_gerencial) values ('Inválida','teste-invalido','1')"),/analítica/);
+ assert.equal((await query("select count(*)::int n from classificacao_produto_dre"))[0].n,5);
+ if(process.env.AQUA_ENSAIO_VOLUME==="1"){
+  const tempo=async(nome,fn)=>{
+   const inicio=performance.now();
+   const valor=await fn();
+   console.log(nome,Math.round(performance.now()-inicio),'ms');
+   return valor;
+  };
+  await tempo('Inserção de 1000 títulos',()=>query("insert into financeiro(tipo,descricao,vencimento,valor_original) select 'receber','Carga '||i,current_date,10 from generate_series(1,1000) i"));
+  const pagina=await tempo('Primeira página de auditoria',()=>trilha(null,null,'Financeiro',terceiro,'INSERT'));
+  assert.equal(pagina.eventos.length,26);
+  await db.exec('reset role');
+  await query("update private.copias_empresa set criada=now()-interval '2 hours' where empresa_id=$1 and not diaria",[a.id]);
+  await sessao(5);await entrar(terceiro);
+  const carga=await tempo('Cópia da empresa',()=>copia10('criar'));
+  const recente=carga.copias[0];
+  console.log('Registros e bytes',recente.linhas,recente.bytes);
+  assert.ok(recente.linhas>2000);
+  const ensaio=await tempo('Restauração temporária',()=>copia10('testar',recente.id));
+  assert.ok(ensaio.copias[0].verificada);
+  await sessao(7);
+  assert.deepEqual(await query("select id from financeiro where descricao like 'Carga %'"),[]);
+ }
  } finally {await db.close()}
 });
