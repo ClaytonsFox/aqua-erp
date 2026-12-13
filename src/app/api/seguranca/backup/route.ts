@@ -11,6 +11,7 @@ const executar = promisify(execFile);
 let emAndamento = false;
 
 export async function POST(request: Request) {
+  if (process.env.NEXT_PUBLIC_AQUA_AMBIENTE === "homologacao") return acessoNegado(403);
   const sessao = await sessaoAdministrativa();
   if (!sessao.autorizado) return acessoNegado(sessao.status);
   const origem = request.headers.get("origin");

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ShieldCheck } from "lucide-react";
 import { Sidebar } from "@/components/sidebar";
 import { sessaoAdministrativa } from "@/lib/seguranca-admin";
+import { Continuidade } from "./continuidade";
 import { PainelBackup } from "./painel-backup";
 
 export const instant = false;
@@ -22,6 +23,8 @@ const porPagina = 30;
 export default async function SegurancaPage({ searchParams }: { searchParams: Promise<{ antes?:string }> }) {
   const sessao = await sessaoAdministrativa();
   if (!sessao.autorizado) redirect(sessao.status === 401 ? "/login" : "/dashboard");
+  const multi = process.env.NEXT_PUBLIC_AQUA_AMBIENTE === "homologacao";
+  const painel = multi ? await sessao.supabase.rpc("continuidade_empresa") : null;
   const { antes } = await searchParams;
   const cursor = antes && /^\d+$/.test(antes) && Number.isSafeInteger(Number(antes)) ? Number(antes) : undefined;
   let consulta = sessao.supabase.from("auditoria_financeira").select("*").order("id",{ascending:false}).limit(porPagina + 1);
@@ -34,12 +37,14 @@ export default async function SegurancaPage({ searchParams }: { searchParams: Pr
       <header className="flex items-center gap-3"><ShieldCheck aria-hidden="true" className="shrink-0 text-[#087f6a]" />
         <h1 className="text-3xl font-bold">Segurança e Backups</h1>
       </header>
-      <div className="grid gap-4 xl:grid-cols-2">
+      {multi && (painel?.data ? <Continuidade inicial={painel.data} /> : <p role="alert">Não foi possível carregar as cópias desta empresa.</p>)}
+      <div className={multi ? "grid gap-4" : "grid gap-4 xl:grid-cols-2"}>
+        {!multi &&
         <section className="space-y-3 rounded-2xl bg-white p-5">
           <h2 className="text-lg font-bold">Backup do banco</h2>
           <p className="text-sm text-slate-600">Gera um arquivo técnico do PostgreSQL, guarda uma cópia no servidor e baixa o arquivo neste computador.</p>
           <PainelBackup />
-        </section>
+        </section>}
         <section className="space-y-3 rounded-2xl bg-white p-5">
           <h2 className="text-lg font-bold">Planilhas de emergência</h2>
           <p className="text-sm text-slate-600">Arquivos CSV compatíveis com Excel. O cadastro de clientes contém dados pessoais.</p>

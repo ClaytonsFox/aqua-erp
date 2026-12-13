@@ -86,3 +86,21 @@ Aplicar 20270124_central_auditoria.sql uma vez, em homologação, após a fase 8
 A trilha privada registra inclusões, alterações e exclusões concluídas em 47 tabelas. Eventos de uma mesma transação podem abranger vários registros. Os valores são limitados a uma lista de campos operacionais. Para outros campos registra-se a alteração sem o conteúdo. Os dados históricos disponíveis são importados uma vez do financeiro, configurações e perfis. Para eventos antigos sem nome gravado, a central usa o nome atual quando disponível. A tela não registra tentativas recusadas, consultas ou autenticações.
 
 Executar node --test scripts/validar-isolamento.mjs antes da publicação. Conferir o crescimento da trilha e definir retenção e arquivamento antes da produção.
+
+## Fase 10 — Continuidade por empresa
+
+Aplicar 20270125_continuidade_empresa.sql após a fase 9 somente na homologação. O primeiro processamento ocorre na instalação. O trabalho aqua-hml-diaria do pg_cron usa 06h UTC (03h em Brasília). Se o agendador não estiver disponível, a tela informa a ausência de agendamento. Conferir a data da última tentativa em /seguranca. Uma nova execução no mesmo dia preserva a primeira cópia diária. A retenção por empresa é de 14 diárias e 5 manuais, com intervalo de cinco minutos entre manuais. Verificar consumo de espaço e duração antes de ampliar a base.
+
+O arquivo lógico cobre 59 tabelas operacionais da empresa, incluindo configurações, vínculos por ID, perfis, sequências e trilha. Não inclui usuários globais, senhas, sessões, planos SaaS, arquivos externos, funções ou infraestrutura. A cópia automática permanece no banco. Exportar regularmente um arquivo .aqua para armazenamento independente e manter a senha separada. O arquivo usa AES-256-GCM com senha derivada por PBKDF2-SHA256 e 600 mil iterações. A senha fica no cliente. A perda da senha inviabiliza a abertura do arquivo.
+
+### Ensaios e recuperação
+
+1. Em Segurança e Backups, localizar a empresa e a data da cópia. Testar restauração verifica SHA-256 e recompõe as tabelas temporárias com os tipos, índices e restrições de verificação atuais. As tabelas somem ao fim da transação. Esse teste não valida as chaves estrangeiras nem simula o uso inteiro do ERP.
+2. Para recuperar o arquivo offline, usar PowerShell 7, Node e as dependências do projeto, incluindo PGlite. Executar na raiz do projeto, indicando um diretório novo em volume protegido fora do repositório.
+
+    ./scripts/recuperar-empresa.ps1 -Arquivo "D:\Cofre\copia.aqua" -Destino "D:\Recuperacao\empresa-ensaio"
+
+3. Informar a senha quando solicitada. O resultado é um banco PGlite independente, em texto claro no disco. Conferir public.manifesto, totais, estoque, títulos, saldos e numeração antes de qualquer transferência. Os tipos específicos da aplicação são representados em texto ou JSON, com a definição original no manifesto. Uma falha pode deixar o diretório reservado. Usar outro diretório na nova tentativa.
+4. O processo não substitui o banco ativo. Para retorno à operação, preservar a base atual, preparar um ambiente limpo com as migrações compatíveis, conciliar identidades, vínculos e referências e homologar a reimportação antes da troca. Não importar movimentos diretamente no ERP ativo, pois gatilhos podem repetir baixas e movimentações.
+
+Validar com node --test scripts/validar-isolamento.mjs. Antes de produção, dimensionar a retenção e implantar armazenamento automático externo com monitoramento independente.

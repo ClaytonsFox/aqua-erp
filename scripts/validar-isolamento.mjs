@@ -1,3 +1,8 @@
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {proteger,abrir} from '../src/lib/arquivo-backup.mjs';
+import {recuperar} from './recuperar-empresa.mjs';
 import {btree_gist} from '@electric-sql/pglite/contrib/btree_gist';
 import {PGlite} from '@electric-sql/pglite';
 import {readFileSync} from 'node:fs';
@@ -375,5 +380,63 @@ GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE public.usuarios TO authenticated;`);
  await assert.rejects(trilha(),/restrito/);
  await db.exec('reset role;set role anon');
  await assert.rejects(trilha(),/permission denied/);
+ await db.exec("reset role");
+ await db.exec(readFileSync('supabase/migrations/20270125_continuidade_empresa.sql','utf8'));
+ await db.exec('select private.rotina_diaria()');
+ const copia10=async(acao='listar',id=null)=>(await query('select continuidade_empresa($1,$2) doc',[acao,id]))[0].doc;
+ await sessao(5);await entrar(terceiro);
+ const painel10=await copia10();
+ assert.equal(painel10.copias.length,1);
+ const diario10=painel10.copias[0];
+ assert.equal(diario10.diaria,true);
+ const arquivo10=await copia10('baixar',diario10.id);
+ const senha10="apenas teste local";
+ const bytes10=await proteger(arquivo10.conteudo,arquivo10.resumo,senha10);
+ await assert.rejects(abrir(bytes10,senha10+'!'));
+ const adulterado=bytes10.slice();adulterado[50]^=1;
+ await assert.rejects(abrir(adulterado,senha10));
+ const dir10=await mkdtemp(join(tmpdir(),'aqua-teste-'));
+ try {
+  const dest=join(dir10,'isolada');
+  const r10=await recuperar(bytes10,senha10,dest);
+  assert.equal(r10.registros,diario10.linhas);
+  const local=new PGlite(dest);
+  try {
+   assert.equal((await local.query("select count(*)::int n from financeiro where id=$1",[fin9.id])).rows[0].n,1);
+   assert.equal(Number((await local.query("select desconto_maximo from configuracoes_empresa")).rows[0].desconto_maximo),17);
+  } finally {await local.close();}
+  await assert.rejects(recuperar(bytes10,senha10,dest),/EEXIST/);
+ } finally {await rm(dir10,{recursive:true,force:true});}
+ const doc10=JSON.parse(arquivo10.conteudo);
+ assert.equal(doc10.empresa,a.id);
+ assert.equal(Object.keys(doc10.tabelas).length,59);
+ assert.ok(!arquivo10.conteudo.includes('Teste Beta'));
+ assert.ok(doc10.tabelas['public.financeiro'].linhas.some(r=>r.id===fin9.id));
+ for(const t of Object.values(doc10.tabelas))assert.ok(t.linhas.every(r=>r.empresa_id===a.id));
+ await query("update configuracoes_empresa set desconto_maximo=12");
+ assert.ok((await copia10('testar',diario10.id)).copias[0].verificada);
+ assert.equal(Number((await query("select desconto_maximo from configuracoes_empresa"))[0].desconto_maximo),12);
+ assert.equal(doc10.tabelas['public.configuracoes_empresa'].linhas[0].desconto_maximo,17);
+ assert.equal((await copia10('criar')).copias.length,2);
+ await assert.rejects(copia10('criar'),/cinco minutos/);
+ await sessao(7);
+ await assert.rejects(copia10('baixar',diario10.id),/indisponível/);
+ await assert.rejects(copia10('testar',diario10.id),/indisponível/);
+ await sessao(6);await entrar(ids[1]);
+ await assert.rejects(copia10(),/restrito/);
+ await assert.rejects(query('select private.rotina_diaria()'),/permission denied/);
+ await db.exec("reset role");
+ await query("update private.copias_empresa set resumo='invalido' where id=$1",[diario10.id]);
+ await sessao(5);await entrar(terceiro);
+ await assert.rejects(copia10('testar',diario10.id),/Integridade inválida/);
+ await db.exec("reset role");
+ for(const diaria of [false,true]){
+  const limite=diaria?14:5;
+  await query("update private.copias_empresa set criada=now()-interval '3 days' where empresa_id=$1 and diaria=$2",[a.id,diaria]);
+  await query("insert into private.copias_empresa(empresa_id,criada,diaria,conteudo,resumo,bytes,linhas) select $1,now()-i*interval '1 day',$2,'{}','teste',2,0 from generate_series(1,$3::int) i",[a.id,diaria,limite]);
+  await query("select private.criar_copia($1,$2)",[a.id,diaria]);
+  assert.equal((await query("select count(*)::int n from private.copias_empresa where empresa_id=$1 and diaria=$2",[a.id,diaria]))[0].n,limite);
+ }
+ assert.equal((await query("select count(*)::int n from private.copias_empresa where empresa_id=$1",[b.id]))[0].n,1);
  } finally {await db.close()}
 });

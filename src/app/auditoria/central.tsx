@@ -10,10 +10,10 @@ type Evento = {
   mudancas:Record<string,[unknown,unknown]|null>;
 };
 type Painel = { empresa:string; autores:{id:string;nome:string}[]; eventos:Evento[] };
-const modulos=["Cadastros","CRM","Vendas","Expedição","Estoque","Compras","Financeiro","Conciliação","Configurações","Acessos"];
-const acoes:Record<string,string>={INSERT:"Inclusão",UPDATE:"Alteração",DELETE:"Exclusão",salvar:"Perfil salvo",atribuir:"Atribuição",remover:"Perfil removido"};
+const modulos=["Cadastros","CRM","Vendas","Expedição","Estoque","Compras","Financeiro","Conciliação","Configurações","Acessos","Backups"];
+const acoes:Record<string,string>={testar:"Teste de restauração",baixar:"Exportação solicitada",INSERT:"Inclusão",UPDATE:"Alteração",DELETE:"Exclusão",salvar:"Perfil salvo",atribuir:"Atribuição",remover:"Perfil removido"};
 const nomes:Record<string,string> = {
-  configuracoes_empresa:"Configurações da empresa",empresa_usuarios:"Acesso do usuário",perfis_locais:"Perfis personalizados",
+  copias_empresa:"Cópias da empresa",configuracoes_empresa:"Configurações da empresa",empresa_usuarios:"Acesso do usuário",perfis_locais:"Perfis personalizados",
   equipe_local:"Perfil do usuário",financeiro:"Títulos",financeiro_baixas:"Baixas",itens_venda:"Itens da venda",
   clientes_fornecedores:"Clientes e fornecedores",compras_codigos:"Compras",movimentacoes_estoque:"Movimentações de estoque",
   validade_orcamento_dias:"Validade do orçamento (dias)",alerta_vencimento_dias:"Antecedência do alerta (dias)",
