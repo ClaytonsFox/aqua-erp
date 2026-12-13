@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { Building2, ChevronRight, Fish } from "lucide-react";
 import { perfis, type Perfil } from "@/lib/acesso";
@@ -7,7 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 
 type Empresa = { id: string; codigo: string; nome: string; perfil: Perfil; selecionada: boolean };
 
-export function EscolhaEmpresa({ empresas, mobile, falha }: { empresas: Empresa[]; mobile: boolean; falha: boolean }) {
+export function EscolhaEmpresa({ empresas, mobile, falha, gestor }: { gestor: boolean; empresas: Empresa[]; mobile: boolean; falha: boolean }) {
   const [ocupado, aguardar] = useState(false);
   const [erro, avisar] = useState("");
   const ativa = empresas.some(e => e.selecionada);
@@ -51,6 +52,7 @@ export function EscolhaEmpresa({ empresas, mobile, falha }: { empresas: Empresa[
           </button>)}
       </div>
       {erro && <p role="alert" className="mb-3 text-red-700">{erro}</p>}
+      {gestor && <Link prefetch={false} className="mb-5 block rounded-xl bg-teal-800 p-3 text-center font-semibold text-white" href="/saas">Administração SaaS</Link>}
       <button disabled={ocupado} onClick={() => entrar()} className="font-semibold text-teal-800 underline">Sair desta sessão</button>
     </section>
   </main>;

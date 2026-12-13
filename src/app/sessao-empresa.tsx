@@ -23,7 +23,7 @@ export function SessaoEmpresa() {
     window.addEventListener("pageshow", voltar);
     return () => { atual = false; data.subscription.unsubscribe(); window.removeEventListener("pageshow", voltar); };
   }, [ocultar]);
-  if (ocultar) return null;
+  if (ocultar || path === "/saas") return null;
   return <a className="mx-3 inline-block rounded-md bg-amber-100 px-2 py-1 underline print:hidden" href={path === "/venda-mobile" ? "/selecionar-empresa?destino=venda-mobile" : "/selecionar-empresa"}>
     {nome || "Empresa"} · Trocar ou sair
   </a>;

@@ -48,3 +48,17 @@ Aplicar 20270120 somente após as duas migrações da Fase 4 na homologação. A
 A tabela global agora se chama contas_usuario. O ERP consulta a visão usuarios com o perfil do vínculo. Consultar a visão ao criar novas rotas. As regras de negócio continuam protegidas no banco. Novas integrações administrativas sem sessão de usuário precisam de uma estratégia própria de autorização por empresa.
 
 Verificação local com node scripts/validar-isolamento.mjs usando a base da Fase 2. O teste intercala duas sessões, altera permissões, confere encerramento e revogação de vínculo e verifica o isolamento de consultas e operações.
+
+## Fase 6 — Administração SaaS
+
+Executar 20270121 somente após a Fase 5 na homologação. A migração exige um único administrador global ativo e registra essa conta em private.gestores_saas. O acesso depende da conta, da sessão válida do Supabase e dessa lista privada. O administrador de uma empresa não recebe gestão SaaS automaticamente. A lista de gestores não pode ser editada pelo painel.
+
+Acesse /saas ou use Trocar ou sair e Administração SaaS. O painel fica disponível ao gestor mesmo sem empresa selecionada. A versão exclusiva do app de vendas não expõe a página.
+
+1. Crie um plano ou use o plano de teste. Mensalidades são informativas e não geram lançamentos. Planos fora do catálogo preservam as assinaturas atuais. O limite conta vínculos ativos, inclusive quando a conta global estiver temporariamente bloqueada.
+2. Crie a empresa, selecione o plano e defina a vigência. O último dia é inclusivo no horário de Brasília. Empresa, cadastro do emitente, parâmetros e assinatura são criados na mesma transação, sem novos vínculos automáticos.
+3. Para uma pessoa nova, use Solicitar uma conta de teste na tela de login. A solicitação depende de cadastro por e-mail habilitado no Supabase. Verifique se o provedor exige confirmação de e-mail antes de admitir pessoas externas. Não habilite a chave administrativa no ERP.
+4. Em Contas, verifique a identidade, ative a conta e defina o perfil máximo. Em Vínculos, defina o perfil em cada empresa. Bloqueio global afeta todas as empresas. Suspensão da assinatura, bloqueio da empresa ou do vínculo impedem novas consultas e gravações naquele escopo. Dados já exibidos podem permanecer na tela até atualizar.
+5. O histórico exibe as últimas 30 alterações. A auditoria privada mantém o estado anterior e posterior. A revisão do painel impede que uma tela antiga sobrescreva alterações feitas em outra sessão.
+
+Execute node scripts/validar-isolamento.mjs para testar localmente empresas, assinaturas, limites, proteção do gestor e o fluxo de ativação com autenticação simulada. O teste usa a base sem dados da Fase 2.

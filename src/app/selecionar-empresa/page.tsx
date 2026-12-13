@@ -11,5 +11,6 @@ export default async function SelecionarEmpresa({ searchParams }: PageProps<"/se
   const { data: { user } } = await db.auth.getUser();
   if (!user) redirect(mobile ? "/login?destino=venda-mobile" : "/login");
   const { data, error } = await db.rpc("empresas_da_sessao");
-  return <EscolhaEmpresa empresas={data ?? []} falha={!!error} mobile={mobile} />;
+  const gestor = !mobile && (await db.rpc("gestor_saas")).data === true;
+  return <EscolhaEmpresa gestor={gestor} empresas={data ?? []} falha={!!error} mobile={mobile} />;
 }

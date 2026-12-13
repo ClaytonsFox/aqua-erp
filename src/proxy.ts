@@ -18,7 +18,7 @@ export async function proxy(request: NextRequest) {
   });
   const { data } = await supabase.auth.getClaims();
   const path = request.nextUrl.pathname;
-  if (process.env.NEXT_PUBLIC_AQUA_AMBIENTE === "homologacao" && path !== "/selecionar-empresa"
+  if (process.env.NEXT_PUBLIC_AQUA_AMBIENTE === "homologacao" && path !== "/selecionar-empresa" && path !== "/saas"
     && path !== "/manifest.webmanifest" && !path.startsWith("/_next/")) {
     const mobile = path === "/venda-mobile" || process.env.AQUA_VENDAS_SOMENTE_APP === "1" ||
       (path === "/login" && request.nextUrl.searchParams.get("destino") === "venda-mobile");
