@@ -13,6 +13,8 @@ const links: { href: string; label: string; icon: typeof Fish; module?: Modulo |
   { href: "/financeiro", label: "Financeiro", icon: Wallet, module: "financeiro" },
   { href: "/financeiro/conciliacao", label: "Conciliação Bancária", icon: ArrowLeftRight, module: "financeiro" },
   { href: "/relatorios", label: "Relatórios", icon: ChartColumnIncreasing, module: ["vendas","estoque","financeiro"] },
+  ...(process.env.NEXT_PUBLIC_AQUA_AMBIENTE === "homologacao"
+    ? [{ href: "/configuracoes", label: "Configurações", icon: Settings2, module: "administracao" as const }] : []),
   { href: "/empresa", label: "Minha empresa", icon: Building2, module: "administracao" },
   { href: "/seguranca", label: "Segurança e Backups", icon: ShieldCheck, module: "administracao" },
   { href: "/contabilidade", label: "Contabilidade", icon: Building2, module: "administracao" },

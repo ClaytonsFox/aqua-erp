@@ -1,3 +1,4 @@
+import { lerConfiguracoes } from "@/lib/configuracoes";
 import { redirect } from "next/navigation";
 import { podeAcessar } from "@/lib/acesso";
 import { createClient } from "@/lib/supabase/server";
@@ -26,6 +27,9 @@ export default async function VendasPage() {
   const { data: pagosCartao } = idsCartao.length
     ? await supabase.rpc("pagamentos_cartao_das_vendas",{p_vendas:idsCartao}) : { data:[] };
   const { data: acquirers, error: acquirerError } = await supabase.rpc("adquirentes_para_venda");
-  const { data: company } = await lerEmpresa(supabase);
-  return <div className="flex min-h-screen"><Sidebar perfil={profile}/><main className="min-w-0 flex-1 p-6 lg:p-10"><Vendas clients={clients ?? []} products={products ?? []} productsError={productsError?.message} podeAjustarPreco={podeAcessar(profile, "administracao")} initialSales={sales ?? []} pagosCartao={pagosCartao ?? []} acquirers={acquirers ?? []} acquirerError={acquirerError?.message} company={cabecalhoEmpresa(company)}/></main></div>;
+  const [{ data: company }, parametros] = await Promise.all([lerEmpresa(supabase), lerConfiguracoes(supabase)]);
+  if (process.env.NEXT_PUBLIC_AQUA_AMBIENTE === "homologacao" && !parametros) {
+    return <div className="flex min-h-screen"><Sidebar perfil={profile}/><p role="alert" className="p-6">Não foi possível consultar as regras de venda. Atualize a página.</p></div>;
+  }
+  return <div className="flex min-h-screen"><Sidebar perfil={profile}/><main className="min-w-0 flex-1 p-6 lg:p-10"><Vendas clients={clients ?? []} products={products ?? []} productsError={productsError?.message} podeAjustarPreco={podeAcessar(profile, "administracao")} initialSales={sales ?? []} pagosCartao={pagosCartao ?? []} acquirers={acquirers ?? []} acquirerError={acquirerError?.message} diasValidade={parametros?.validade_orcamento_dias} autorizaNegativo={parametros?.autorizar_negativo} limiteDesconto={parametros?.desconto_maximo} company={cabecalhoEmpresa(company, parametros)}/></main></div>;
 }

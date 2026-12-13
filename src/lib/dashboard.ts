@@ -67,6 +67,12 @@ export async function dashboardMetrics(db: SupabaseClient, roles: DashboardRole[
   const chart = (id: string, mode: "cash" | "group" | "donut" | "stack" | "horizontal", points: ChartPoint[], series: string[]) => {
     data[id] = { kind: "chart", mode, points, series };
   };
+  const config = process.env.NEXT_PUBLIC_AQUA_AMBIENTE === "homologacao"
+    ? await db.from("configuracoes_empresa").select("alerta_vencimento_dias,alertar_estoque").single()
+    : null;
+  if (config?.error) errors.push("Configurações da empresa");
+  const prazo = config?.data?.alerta_vencimento_dias ?? 5;
+  const fimAlertas = dateAt(today, prazo);
   let financeAlerts: DashboardRow[] = [];
   let inventoryAlerts: DashboardRow[] = [];
 
@@ -75,7 +81,7 @@ export async function dashboardMetrics(db: SupabaseClient, roles: DashboardRole[
       const [accounts, titles, payments] = await Promise.all([
         all<Account>((a,b) => db.from("contas_financeiras").select("id,tipo,saldo_atual").eq("ativo",true).order("id").range(a,b)),
         all<Title>((a,b) => db.from("financeiro").select("id,tipo,descricao,categoria,vencimento,valor_original,valor_pago,status")
-          .neq("status","cancelado").lte("vencimento",dateAt(today,5)).order("id").range(a,b)),
+          .neq("status","cancelado").lte("vencimento",dateAt(today,Math.max(prazo,5))).order("id").range(a,b)),
         all<Payment>((a,b) => db.from("financeiro_baixas").select("id,data_baixa,data_estorno,valor_efetivo,financeiro(tipo,descricao,categoria)")
           .or(`and(data_baixa.gte.${from},data_baixa.lte.${today}),and(data_estorno.gte.${from},data_estorno.lte.${today})`)
           .order("id").range(a,b).overrideTypes<Payment[], { merge: false }>()),
@@ -88,7 +94,9 @@ export async function dashboardMetrics(db: SupabaseClient, roles: DashboardRole[
         status: t.vencimento === today ? "Hoje" : t.status === "parcial" ? "Parcial" : "Em aberto",
         value: money.format(balance(t)), href: finance + "?baixa=" + t.id, action: "Dar baixa",
       });
-      financeAlerts = todays.slice(0, 4).map(row);
+      const proximos = open.filter(t => t.vencimento >= today && t.vencimento <= fimAlertas)
+        .sort((a,b) => a.vencimento.localeCompare(b.vencimento));
+      financeAlerts = (config?.data ? proximos : todays).slice(0, 4).map(row);
       kpi("cash", money.format(sum(accounts,a => a.saldo_atual)), "Contas ativas", finance);
       kpi("bank", money.format(sum(accounts.filter(a => a.tipo === "conta_corrente" || a.tipo === "poupanca"),a => a.saldo_atual)), "Contas bancárias ativas", finance);
       for (const [id, type] of [["receivable","receber"],["payable","pagar"]]) {
@@ -96,7 +104,7 @@ export async function dashboardMetrics(db: SupabaseClient, roles: DashboardRole[
         kpi(id, money.format(sum(matching,balance)), matching.length + " título(s)", finance);
       }
       kpi("overdue", money.format(sum(open.filter(t => t.tipo === "receber" && t.vencimento < today),balance)), "Recebíveis vencidos", finance);
-      list("due", open.filter(t => t.vencimento >= today).sort((a,b) => a.vencimento.localeCompare(b.vencimento)).slice(0,10).map(row));
+      list("due", proximos.slice(0,10).map(row));
       const cash = new Map<string, ChartPoint>();
       const compared = new Map<string, ChartPoint>();
       for (let day = from; day <= today; day = dateAt(day,1)) {
@@ -154,7 +162,7 @@ export async function dashboardMetrics(db: SupabaseClient, roles: DashboardRole[
       kpi("feed",[...units].map(([unit,value]) => number.format(value) + " " + unit).join(" · ") || "—", low.length + " item(ns) abaixo do mínimo","/estoque");
       kpi("mortality","—",losses.length + " ocorrência(s) de mortalidade no período. Taxa consolidada sem população de referência.",lossesLink);
       inventoryAlerts = [
-        ...low.slice(0,4).map(p => ({label:p.nome,detail:"Estoque abaixo do mínimo",value:number.format(p.estoque_atual) + " " + p.unidade_medida,href:"/estoque"})),
+        ...(config?.data?.alertar_estoque === false ? [] : low).slice(0,4).map(p => ({label:p.nome,detail:"Estoque abaixo do mínimo",value:number.format(p.estoque_atual) + " " + p.unidade_medida,href:"/estoque"})),
         ...losses.sort((a,b) => b.competencia.localeCompare(a.competencia)).slice(0,4).map(l => ({label:l.produto,detail:"Mortalidade · " + displayDate(l.competencia),value:number.format(l.quantidade) + " " + l.unidade,href:lossesLink})),
       ];
     })().catch(() => { errors.push("Estoque e mortalidade"); }),

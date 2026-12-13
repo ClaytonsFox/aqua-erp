@@ -62,3 +62,11 @@ Acesse /saas ou use Trocar ou sair e Administração SaaS. O painel fica dispon�
 5. O histórico exibe as últimas 30 alterações. A auditoria privada mantém o estado anterior e posterior. A revisão do painel impede que uma tela antiga sobrescreva alterações feitas em outra sessão.
 
 Execute node scripts/validar-isolamento.mjs para testar localmente empresas, assinaturas, limites, proteção do gestor e o fluxo de ativação com autenticação simulada. O teste usa a base sem dados da Fase 2.
+
+## Fase 7 — Configurações por empresa
+
+Em homologação, o administrador acessa /configuracoes e confere o código da empresa antes de salvar. Reabra Vendas e o painel após modificar os parâmetros. A validade sugerida se aplica aos novos orçamentos. O teto de desconto manual por item mantém a exigência de administrador. O bloqueio por atraso na confirmação ignora repasses de adquirentes. A opção de saldo negativo permite a autorização explícita. O painel usa a antecedência de vencimentos e a preferência de alerta de estoque.
+
+A impressão tem formato inicial independente para vendas e baixas, logo PNG ou JPEG, cor e rodapé. A seleção física da impressora continua no navegador.
+
+Aplicar 20270122_configuracoes_empresa.sql uma vez após a fase 6 em homologação. Validar com node --test scripts/validar-isolamento.mjs e comparar os parâmetros de duas empresas. Edições simultâneas exigem recarregar se a revisão mudou. O histórico fica em private.historico_configuracoes.

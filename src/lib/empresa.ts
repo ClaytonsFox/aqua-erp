@@ -1,3 +1,4 @@
+import type { Configuracoes } from "./configuracoes";
 import type { createClient } from "@/lib/supabase/server";
 
 export const camposEmpresa = [
@@ -16,7 +17,7 @@ export const camposEmpresa = [
 ] as const;
 
 export type CadastroEmpresa = Record<(typeof camposEmpresa)[number][0], string | null>;
-export type CabecalhoEmpresa = { name: string; document?: string; address?: string; city?: string; phone?: string; email?: string };
+export type CabecalhoEmpresa = { impressao?: Pick<Configuracoes, "logo" | "cor" | "rodape" | "formato_venda" | "formato_baixa">; name: string; document?: string; address?: string; city?: string; phone?: string; email?: string };
 
 export async function lerEmpresa(supabase: Awaited<ReturnType<typeof createClient>>) {
   const { data, error } = await supabase.from("empresa").select("*").eq("id", 1)
@@ -24,7 +25,7 @@ export async function lerEmpresa(supabase: Awaited<ReturnType<typeof createClien
   return { data: data?.[0] ?? null, error };
 }
 
-export function cabecalhoEmpresa(company: CadastroEmpresa | null): CabecalhoEmpresa {
+export function cabecalhoEmpresa(company: CadastroEmpresa | null, config?: Configuracoes | null): CabecalhoEmpresa {
   if (!company) return {
     name: process.env.RECIBO_EMPRESA_NOME?.trim() || process.env.FINANCEIRO_EMPRESA_NOME?.trim() || "AquaERP",
     address: process.env.RECIBO_EMPRESA_ENDERECO?.trim(),
@@ -37,6 +38,7 @@ export function cabecalhoEmpresa(company: CadastroEmpresa | null): CabecalhoEmpr
   const city = [[company.cidade, company.uf].filter(Boolean).join(" - "), company.cep].filter(Boolean).join(", ");
 
   return {
+    impressao: config ? { logo: config.logo, cor: config.cor, rodape: config.rodape, formato_venda: config.formato_venda, formato_baixa: config.formato_baixa } : undefined,
     name: company.nome_fantasia?.trim() || company.razao_social?.trim() || "AquaERP",
     document: company.cpf_cnpj ?? undefined,
     address,

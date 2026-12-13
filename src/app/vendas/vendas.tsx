@@ -2,6 +2,7 @@
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ChartColumnIncreasing } from "lucide-react";
+import { validadePadrao } from "@/lib/configuracoes";
 import { hojeFinanceiro } from "@/lib/financeiro";
 import { condicoesNovaVenda as payment, planoAceitaCondicao, rotuloPagamento } from "@/lib/vendas";
 import { cotarProduto, lerQuantidade, totalEmCentavos, type ProdutoComPrecos } from "@/lib/precos-progressivos";
@@ -47,15 +48,17 @@ const statusLabel:Record<Status,string>={orcamento:"Orçamento",pedido_confirmad
 const statusClass:Record<Status,string>={orcamento:"bg-amber-100 text-amber-700",pedido_confirmado:"bg-emerald-100 text-emerald-700",cancelada:"bg-red-100 text-red-700",rascunho:"bg-slate-100 text-slate-600",confirmada:"bg-emerald-100 text-emerald-700"};
 function clientName(s:Sale){return Array.isArray(s.clientes_fornecedores)?s.clientes_fornecedores[0]?.nome_razao_social:s.clientes_fornecedores?.nome_razao_social}
 
-export function Vendas({ clients, products, initialSales, pagosCartao, acquirers, acquirerError, company, podeAjustarPreco, productsError }: {
+export function Vendas({ diasValidade, autorizaNegativo = true, limiteDesconto = 100, clients, products, initialSales, pagosCartao, acquirers, acquirerError, company, podeAjustarPreco, productsError }: {
+  diasValidade?: number; autorizaNegativo?: boolean; limiteDesconto?: number;
   clients: Client[]; products: Product[]; initialSales: Sale[]; pagosCartao:string[]; acquirers: Acquirer[]; acquirerError?: string; company: CabecalhoEmpresa; podeAjustarPreco: boolean; productsError?: string;
 }) {
  const [acquirerId, setAcquirerId] = useState("");
  const [advance, setAdvance] = useState(false);
- const [validity, setValidity] = useState("");
+ const [validity, setValidity] = useState<string | undefined>();
  const [frete, setFrete] = useState("");
  const [revisao, setRevisao] = useState<Revisao>();
  const [tab,setTab]=useState<"new"|"history">("new"),[sales,setSales]=useState(initialSales),[clientSearch,setClientSearch]=useState(""),[clientId,setClientId]=useState(""),[date,setDate]=useState(hojeFinanceiro),[condition,setCondition]=useState("a_vista"),[installments,setInstallments]=useState("2"),[status,setStatus]=useState<"orcamento"|"pedido_confirmado">("orcamento"),[note,setNote]=useState(""),[items,setItems]=useState<Item[]>([]),[productId,setProductId]=useState(""),[quantity,setQuantity]=useState("1"),[allowNegative,setAllowNegative]=useState(false),[error,setError]=useState(""),[saving,setSaving]=useState(false),[filterText,setFilterText]=useState(""),[filterStatus,setFilterStatus]=useState("todos"),[filterDate,setFilterDate]=useState(""),[receipt,setReceipt]=useState<DadosRecibo|null>(null),[loadingReceipt,setLoadingReceipt]=useState(false);
+ const validade = validity ?? validadePadrao(date, diasValidade);
  const isCard = condition.startsWith("cartao_");
  const canAdvance = condition === "cartao_credito_parcelado";
  const opcoesAdquirentes = acquirers.filter(plano=>planoAceitaCondicao(plano,condition));
@@ -156,6 +159,10 @@ export function Vendas({ clients, products, initialSales, pagosCartao, acquirers
      setError("Revise as quantidades, os preços manuais e os descontos antes de salvar.");
      return;
    }
+   if (linhas.some(linha => linha.desconto * 10000 > linha.bruto * Math.round(limiteDesconto * 100))) {
+     setError("O limite de desconto manual é de " + limiteDesconto.toLocaleString("pt-BR") + "% por item.");
+     return;
+   }
    if (valorFrete === null || totalVenda >= 1e12) {
      setError("Informe um valor de frete válido.");
      return;
@@ -168,6 +175,10 @@ export function Vendas({ clients, products, initialSales, pagosCartao, acquirers
    const confirmSale = status === "pedido_confirmado";
    if (confirmSale && planoSelecionado?.prazo_recebimento_dias === null) {
      setError("Configure o prazo de repasse da adquirente antes de confirmar.");
+     return;
+   }
+   if (confirmSale && shortage.length && !autorizaNegativo) {
+     setError("Esta empresa exige saldo suficiente para confirmar a venda.");
      return;
    }
    if (confirmSale && shortage.length && !allowNegative) {
@@ -184,7 +195,7 @@ export function Vendas({ clients, products, initialSales, pagosCartao, acquirers
        p_parcelas: condition === "cartao_credito_parcelado" ? Number(installments) : 1,
        p_adquirente: isCard ? acquirerId : null,
        p_antecipar: canAdvance && advance,
-       p_permitir_negativo: allowNegative,
+       p_permitir_negativo: autorizaNegativo && allowNegative,
        p_observacoes: note || null,
        p_itens: [...linhas].sort((a, b) => a.produto.id.localeCompare(b.produto.id)).map(linha => ({
          produto_id: linha.produto.id,
@@ -197,7 +208,7 @@ export function Vendas({ clients, products, initialSales, pagosCartao, acquirers
      const { data,error } = revisao
        ? await db.rpc("revisar_venda_erp",{...params,p_venda:revisao.venda.id})
        : await db.rpc("registrar_venda_erp",{...params,p_data:date,p_confirmar:confirmSale,
-         p_validade:confirmSale ? null : validity || null});
+         p_validade:confirmSale ? null : validade || null});
      if (error || !data) {
        setError(error?.message ?? "Não foi possível salvar a venda.");
        return;
@@ -216,7 +227,7 @@ export function Vendas({ clients, products, initialSales, pagosCartao, acquirers
      setNote("");
      setAllowNegative(false);
      setAdvance(false);
-     setValidity("");
+     setValidity(undefined);
      setFrete("");
      setStatus("orcamento");
    } catch (failure) {
@@ -296,7 +307,7 @@ export function Vendas({ clients, products, initialSales, pagosCartao, acquirers
  </dialog>}
  <div className="mb-8 flex flex-col justify-between gap-4 md:flex-row md:items-end"><div><p className="text-sm font-semibold uppercase tracking-[.16em] text-[#087f6a]">Comercial</p><h1 className="mt-1 text-3xl font-bold">Vendas</h1><p className="mt-2 text-slate-500">Orçamentos, pedidos confirmados e recebimentos integrados.</p></div><div className="flex flex-wrap items-center gap-2"><Link href="/vendas/relatorios" className="btn"><ChartColumnIncreasing size={18} aria-hidden="true"/>Relatórios</Link><div className="flex flex-wrap gap-1 rounded-xl bg-white p-1 shadow-sm"><button onClick={()=>setTab("new")} className="btn" aria-pressed={tab==="new"}>Nova venda</button><button onClick={()=>setTab("history")} className="btn" aria-pressed={tab==="history"}>Histórico</button></div></div></div>{(error || productsError) && <p role="alert" className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">
    {error || `Falha ao carregar produtos e faixas: ${productsError}`}
- </p>}{tab==="new" && revisao && <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-teal-50 p-4"><p><strong>Editando venda #{revisao.venda.numero}.</strong> Ao confirmar, o ERP gera uma venda revisada com novo número e estorna a original.</p><button type="button" className="btn" disabled={saving} onClick={()=>{setRevisao(undefined);setTab("history");setItems([]);setClientId("");setClientSearch("");setStatus("orcamento");setFrete("");setNote("");setAllowNegative(false);setAdvance(false);setCondition("a_vista");setInstallments("2");setAcquirerId("");setValidity("");setError("");}}>Descartar revisão</button></div>}{tab==="new"?<form onSubmit={saveSale} className="grid gap-6 xl:grid-cols-[1fr_.8fr]"><section className="space-y-6"><div className="rounded-2xl bg-white p-6 shadow-sm"><h2 className="font-bold">Dados da venda</h2><div className="mt-5 grid gap-5 md:grid-cols-2"><Field label="Cliente"><input required list="clients" value={clientSearch} onChange={e=>pickClient(e.target.value)} placeholder="Busque um cliente ativo" className="input"/><datalist id="clients">{clients.map(c=><option key={c.id} value={c.nome_razao_social}/>)}</datalist></Field><Field label="Data da venda"><input required type="date" disabled={!!revisao} value={date} onChange={e=>setDate(e.target.value)} className="input"/></Field><Field label="Condição de pagamento"><select value={condition} onChange={e=>{setCondition(e.target.value);setAdvance(false);setAcquirerId("")}} className="input">{payment.map(p=><option key={p.value} value={p.value}>{p.label}</option>)}</select></Field>{condition==="cartao_credito_parcelado"&&<Field label="Quantidade de parcelas"><select value={installments} onChange={e=>setInstallments(e.target.value)} className="input">{Array.from({length:11},(_,i)=>i+2).map(n=><option key={n} value={n}>{n}x</option>)}</select></Field>}{isCard && <div>
+ </p>}{tab==="new" && revisao && <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-teal-50 p-4"><p><strong>Editando venda #{revisao.venda.numero}.</strong> Ao confirmar, o ERP gera uma venda revisada com novo número e estorna a original.</p><button type="button" className="btn" disabled={saving} onClick={()=>{setRevisao(undefined);setTab("history");setItems([]);setClientId("");setClientSearch("");setStatus("orcamento");setFrete("");setNote("");setAllowNegative(false);setAdvance(false);setCondition("a_vista");setInstallments("2");setAcquirerId("");setValidity(undefined);setError("");}}>Descartar revisão</button></div>}{tab==="new"?<form onSubmit={saveSale} className="grid gap-6 xl:grid-cols-[1fr_.8fr]"><section className="space-y-6"><div className="rounded-2xl bg-white p-6 shadow-sm"><h2 className="font-bold">Dados da venda</h2><div className="mt-5 grid gap-5 md:grid-cols-2"><Field label="Cliente"><input required list="clients" value={clientSearch} onChange={e=>pickClient(e.target.value)} placeholder="Busque um cliente ativo" className="input"/><datalist id="clients">{clients.map(c=><option key={c.id} value={c.nome_razao_social}/>)}</datalist></Field><Field label="Data da venda"><input required type="date" disabled={!!revisao} value={date} onChange={e=>setDate(e.target.value)} className="input"/></Field><Field label="Condição de pagamento"><select value={condition} onChange={e=>{setCondition(e.target.value);setAdvance(false);setAcquirerId("")}} className="input">{payment.map(p=><option key={p.value} value={p.value}>{p.label}</option>)}</select></Field>{condition==="cartao_credito_parcelado"&&<Field label="Quantidade de parcelas"><select value={installments} onChange={e=>setInstallments(e.target.value)} className="input">{Array.from({length:11},(_,i)=>i+2).map(n=><option key={n} value={n}>{n}x</option>)}</select></Field>}{isCard && <div>
   <Field label="Adquirente">
     <select required value={acquirerId} onChange={event => setAcquirerId(event.target.value)} className="input">
       <option value="">Selecione a adquirente</option>
@@ -313,7 +324,7 @@ export function Vendas({ clients, products, initialSales, pagosCartao, acquirers
 {canAdvance && <label className="flex items-center gap-2 text-sm font-semibold">
   <input type="checkbox" checked={advance} onChange={event => setAdvance(event.target.checked)} />
   Antecipar recebimento em parcela única
-</label>}<Field label="Status"><select value={status} disabled={!!revisao} onChange={e=>setStatus(e.target.value as "orcamento"|"pedido_confirmado")} className="input"><option value="orcamento">Orçamento</option><option value="pedido_confirmado">Pedido confirmado</option></select></Field>{status === "orcamento" && <Field label="Validade do orçamento"><input type="date" className="input" value={validity} min={date} onChange={event => setValidity(event.target.value)} /></Field>}<Field label="Frete (R$)"><input inputMode="decimal" value={frete} onChange={e=>setFrete(e.target.value)} placeholder="0,00" className="input"/></Field><Field label="Observações"><input value={note} onChange={e=>setNote(e.target.value)} placeholder="Opcional" className="input"/></Field></div></div><div className="rounded-2xl bg-white p-6 shadow-sm"><div className="flex items-center justify-between"><h2 className="font-bold">Itens da venda</h2><span className="text-sm text-slate-500">{items.length} item(ns)</span></div><div className="mt-5 grid items-end gap-3 sm:grid-cols-[2fr_1fr_auto]">
+</label>}<Field label="Status"><select value={status} disabled={!!revisao} onChange={e=>setStatus(e.target.value as "orcamento"|"pedido_confirmado")} className="input"><option value="orcamento">Orçamento</option><option value="pedido_confirmado">Pedido confirmado</option></select></Field>{status === "orcamento" && <Field label="Validade do orçamento"><input type="date" className="input" value={validade} min={date} onChange={event => setValidity(event.target.value)} /></Field>}<Field label="Frete (R$)"><input inputMode="decimal" value={frete} onChange={e=>setFrete(e.target.value)} placeholder="0,00" className="input"/></Field><Field label="Observações"><input value={note} onChange={e=>setNote(e.target.value)} placeholder="Opcional" className="input"/></Field></div></div><div className="rounded-2xl bg-white p-6 shadow-sm"><div className="flex items-center justify-between"><h2 className="font-bold">Itens da venda</h2><span className="text-sm text-slate-500">{items.length} item(ns)</span></div><div className="mt-5 grid items-end gap-3 sm:grid-cols-[2fr_1fr_auto]">
    <Field label="Produto">
      <select value={productId} onChange={event => setProductId(event.target.value)} className="input">
        <option value="">Selecione</option>
@@ -381,7 +392,7 @@ export function Vendas({ clients, products, initialSales, pagosCartao, acquirers
        {!items.length && <tr><td colSpan={5} className="py-10 text-center text-slate-400">Adicione produtos à venda.</td></tr>}
      </tbody>
    </table>
- </div></div></section><aside className="h-fit rounded-2xl bg-[#073b34] p-6 text-white shadow-sm"><ShoppingCart className="text-[#60e0c2]"/><p className="mt-5 text-sm font-semibold text-teal-200">TOTAL DA VENDA</p><p className="mt-1 text-4xl font-bold">{money(totalVenda)}</p>{!!valorFrete && <p className="mt-2 text-sm">Frete incluído {money(valorFrete)}</p>}{shortage.length>0&&<div className="mt-6 rounded-xl bg-red-500/20 p-4 text-sm"><div className="flex gap-2 font-bold"><AlertTriangle size={18}/>Atenção: saldo insuficiente</div>{shortage.map(x=><p key={x.product.id} className="mt-2 text-red-100">{x.product.nome}: disponível {x.disponivel}, solicitado {x.quantity}.</p>)}{status==="pedido_confirmado"&&<label className="mt-4 flex cursor-pointer gap-2 text-xs leading-5"><input type="checkbox" checked={allowNegative} onChange={e=>setAllowNegative(e.target.checked)}/>Confirmar mesmo assim e permitir saldo negativo.</label>}</div>}<button disabled={saving} className="btn btn-primary mt-7 w-full">{saving?<LoaderCircle className="animate-spin" size={18}/>:<Check size={18}/>}{revisao?"Confirmar revisão":status==="pedido_confirmado"?"Confirmar pedido":"Salvar orçamento"}</button></aside></form>:<History sales={history} pagosCartao={pagosCartao} filterText={filterText} setFilterText={setFilterText} filterStatus={filterStatus} setFilterStatus={setFilterStatus} filterDate={filterDate} setFilterDate={setFilterDate} cancel={cancel} receipt={viewReceipt} edit={abrirRevisao}/>} {receipt&&<ReciboVenda receipt={receipt} company={company} close={()=>setReceipt(null)}/>} {loadingReceipt&&<div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/30"><LoaderCircle className="animate-spin text-white" size={36}/></div>}</>}
+ </div></div></section><aside className="h-fit rounded-2xl bg-[#073b34] p-6 text-white shadow-sm"><ShoppingCart className="text-[#60e0c2]"/><p className="mt-5 text-sm font-semibold text-teal-200">TOTAL DA VENDA</p><p className="mt-1 text-4xl font-bold">{money(totalVenda)}</p>{!!valorFrete && <p className="mt-2 text-sm">Frete incluído {money(valorFrete)}</p>}{shortage.length>0&&<div className="mt-6 rounded-xl bg-red-500/20 p-4 text-sm"><div className="flex gap-2 font-bold"><AlertTriangle size={18}/>Atenção: saldo insuficiente</div>{shortage.map(x=><p key={x.product.id} className="mt-2 text-red-100">{x.product.nome}: disponível {x.disponivel}, solicitado {x.quantity}.</p>)}{status==="pedido_confirmado"&&!autorizaNegativo&&<p className="mt-3">A empresa bloqueia vendas sem saldo suficiente.</p>}{status==="pedido_confirmado"&&autorizaNegativo&&<label className="mt-4 flex cursor-pointer gap-2 text-xs leading-5"><input type="checkbox" checked={allowNegative} onChange={e=>setAllowNegative(e.target.checked)}/>Confirmar mesmo assim e permitir saldo negativo.</label>}</div>}<button disabled={saving} className="btn btn-primary mt-7 w-full">{saving?<LoaderCircle className="animate-spin" size={18}/>:<Check size={18}/>}{revisao?"Confirmar revisão":status==="pedido_confirmado"?"Confirmar pedido":"Salvar orçamento"}</button></aside></form>:<History sales={history} pagosCartao={pagosCartao} filterText={filterText} setFilterText={setFilterText} filterStatus={filterStatus} setFilterStatus={setFilterStatus} filterDate={filterDate} setFilterDate={setFilterDate} cancel={cancel} receipt={viewReceipt} edit={abrirRevisao}/>} {receipt&&<ReciboVenda receipt={receipt} company={company} close={()=>setReceipt(null)}/>} {loadingReceipt&&<div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/30"><LoaderCircle className="animate-spin text-white" size={36}/></div>}</>}
 function Field({label,children}:{label:string;children:React.ReactNode}){return <label className="block text-sm font-semibold text-slate-700">{label}<div className="mt-1.5">{children}</div></label>}
 function IndicadorAtacado({ cotacao, quantidade, unidade }: {
   cotacao: ReturnType<typeof cotarProduto>; quantidade: number; unidade: string;

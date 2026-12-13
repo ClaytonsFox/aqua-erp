@@ -1,3 +1,4 @@
+import { lerConfiguracoes } from "@/lib/configuracoes";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { podeAcessar } from "@/lib/acesso";
@@ -19,10 +20,11 @@ export default async function FinanceiroPage({ searchParams }: { searchParams: P
 
   const { baixa, novo } = await searchParams;
   const paymentId = typeof baixa === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(baixa) ? baixa : undefined;
-  const [partners, accounts, company, payment, piloto, centros, classes, formas, adquirentes, categorias] = await Promise.all([
+  const [partners, accounts, company, parametros, payment, piloto, centros, classes, formas, adquirentes, categorias] = await Promise.all([
     supabase.from("clientes_fornecedores").select("id,nome_razao_social,tipo,ativo").order("nome_razao_social"),
     supabase.from("contas_financeiras").select("id,nome,ativo").order("nome"),
     lerEmpresa(supabase),
+    lerConfiguracoes(supabase),
     paymentId ? supabase.from("financeiro").select("*").eq("id", paymentId).limit(1).overrideTypes<Title[], { merge: false }>() : null,
     supabase.rpc("acesso_app_vendas"),
     supabase.from("centros_custo").select("id,codigo,nome,ativo,classificacao_dre_id").order("nome"),
@@ -43,7 +45,7 @@ export default async function FinanceiroPage({ searchParams }: { searchParams: P
         {error ? <p role="alert">Não foi possível abrir o Financeiro. {error.message}</p>
           : <Financeiro key={paymentId ?? novo ?? "financeiro"} initialTitle={payment?.data?.[0]} newExpense={novo === "despesa"} requestedPayment={Boolean(baixa)}
               catalogos={{ categorias:categorias.data ?? [], centros:centros.data ?? [], classes:classes.data ?? [], formas:formas.data ?? [], adquirentes:adquirentes.data ?? [] }}
-              partners={partners.data ?? []} accounts={accounts.data ?? []} company={cabecalhoEmpresa(company.data)}
+              partners={partners.data ?? []} accounts={accounts.data ?? []} company={cabecalhoEmpresa(company.data, parametros)}
               podeConsultarCompra={podeAcessar(profile,"estoque")} podeConsultarVenda={podeAcessar(profile, "vendas")} />}
       </main>
     </div>
