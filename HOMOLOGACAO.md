@@ -70,3 +70,11 @@ Em homologação, o administrador acessa /configuracoes e confere o código da e
 A impressão tem formato inicial independente para vendas e baixas, logo PNG ou JPEG, cor e rodapé. A seleção física da impressora continua no navegador.
 
 Aplicar 20270122_configuracoes_empresa.sql uma vez após a fase 6 em homologação. Validar com node --test scripts/validar-isolamento.mjs e comparar os parâmetros de duas empresas. Edições simultâneas exigem recarregar se a revisão mudou. O histórico fica em private.historico_configuracoes.
+
+## Fase 8 — Perfis personalizados
+
+Na homologação, aplicar 20270123_perfis_empresa.sql após a fase 7. Em Usuários, administradores criam e editam perfis locais e os atribuem a membros ativos não administradores. A base de leitura é fixa por perfil. Atribuir um perfil padrão retira as restrições personalizadas. O teto da conta e as regras anteriores continuam valendo. Perfis vinculados não podem ser removidos. Alterações ficam em private.eventos_perfis.
+
+As permissões de escrita são cumulativas. A gravação direta ou por função exige as operações das tabelas envolvidas, podendo incluir exclusões ao substituir itens e títulos ao dar baixa. Efeitos internos disparados por gatilhos acompanham a operação inicial. As telas operacionais ainda podem mostrar ações que o banco vai recusar. A matriz não cobre configurações administrativas nem preferências pessoais.
+
+Validar com node --test scripts/validar-isolamento.mjs. Conferir a página /usuarios em duas empresas e testar os fluxos integrados de cada função antes de liberar em produção.
