@@ -78,3 +78,11 @@ Na homologação, aplicar 20270123_perfis_empresa.sql após a fase 7. Em Usuári
 As permissões de escrita são cumulativas. A gravação direta ou por função exige as operações das tabelas envolvidas, podendo incluir exclusões ao substituir itens e títulos ao dar baixa. Efeitos internos disparados por gatilhos acompanham a operação inicial. As telas operacionais ainda podem mostrar ações que o banco vai recusar. A matriz não cobre configurações administrativas nem preferências pessoais.
 
 Validar com node --test scripts/validar-isolamento.mjs. Conferir a página /usuarios em duas empresas e testar os fluxos integrados de cada função antes de liberar em produção.
+
+## Fase 9 — Central de Auditoria
+
+Aplicar 20270124_central_auditoria.sql uma vez, em homologação, após a fase 8. A página /auditoria exige administrador na empresa ativa. O banco determina a empresa pela sessão. O período inclui os dois dias informados, no fuso America/Sao_Paulo. A paginação usa instante e identificador, com 25 registros por página.
+
+A trilha privada registra inclusões, alterações e exclusões concluídas em 47 tabelas. Eventos de uma mesma transação podem abranger vários registros. Os valores são limitados a uma lista de campos operacionais. Para outros campos registra-se a alteração sem o conteúdo. Os dados históricos disponíveis são importados uma vez do financeiro, configurações e perfis. Para eventos antigos sem nome gravado, a central usa o nome atual quando disponível. A tela não registra tentativas recusadas, consultas ou autenticações.
+
+Executar node --test scripts/validar-isolamento.mjs antes da publicação. Conferir o crescimento da trilha e definir retenção e arquivamento antes da produção.

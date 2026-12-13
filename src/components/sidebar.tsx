@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeftRight, Boxes, Building2, ChartColumnIncreasing, Fish, LayoutDashboard, Package, ReceiptText, ShoppingCart, Settings2, ShieldCheck, Users, Wallet } from "lucide-react";
+import { ArrowLeftRight, Boxes, Building2, ChartColumnIncreasing, Fish, History, LayoutDashboard, Package, ReceiptText, ShoppingCart, Settings2, ShieldCheck, Users, Wallet } from "lucide-react";
 import { podeAcessar, type Modulo } from "@/lib/acesso";
 
 const links: { href: string; label: string; icon: typeof Fish; module?: Modulo | Modulo[] }[] = [
@@ -14,7 +14,8 @@ const links: { href: string; label: string; icon: typeof Fish; module?: Modulo |
   { href: "/financeiro/conciliacao", label: "Conciliação Bancária", icon: ArrowLeftRight, module: "financeiro" },
   { href: "/relatorios", label: "Relatórios", icon: ChartColumnIncreasing, module: ["vendas","estoque","financeiro"] },
   ...(process.env.NEXT_PUBLIC_AQUA_AMBIENTE === "homologacao"
-    ? [{ href: "/configuracoes", label: "Configurações", icon: Settings2, module: "administracao" as const }] : []),
+    ? [{ href: "/auditoria", label: "Auditoria", icon: History, module: "administracao" as const },
+       { href: "/configuracoes", label: "Configurações", icon: Settings2, module: "administracao" as const }] : []),
   { href: "/empresa", label: "Minha empresa", icon: Building2, module: "administracao" },
   { href: "/seguranca", label: "Segurança e Backups", icon: ShieldCheck, module: "administracao" },
   { href: "/contabilidade", label: "Contabilidade", icon: Building2, module: "administracao" },
