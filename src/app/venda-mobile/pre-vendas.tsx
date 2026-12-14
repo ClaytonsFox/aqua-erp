@@ -58,14 +58,14 @@ export function PreVendas({ userId, operacao = false, administrador = false }: {
         const campos = "id,pre_venda_id,revisao,tipo,dados,tomada_em,enviada_em,tentativa_id,confirmada_manualmente";
         const [recentes, emProcessamento] = await Promise.all([
           db.from("expedicao_fila").select(campos).order("id",{ascending:false}).limit(30).returns<Ordem[]>(),
-          db.from("expedicao_fila").select(campos).is("enviada_em",null).not("tomada_em","is",null).limit(1).returns<Ordem[]>(),
+          db.from("expedicao_fila").select(campos).is("enviada_em",null).not("tomada_em","is",null).limit(2).returns<Ordem[]>(),
         ]);
         if (ativo) {
           setConsultaErro(recentes.error || emProcessamento.error ? "Fila da expedição indisponível." : "");
           if (recentes.data && emProcessamento.data) {
             const limite = Date.now() - 120_000;
-            const emCurso = emProcessamento.data[0];
-            const lista = emCurso ? [emCurso, ...recentes.data.filter(ordem => ordem.id !== emCurso.id)] : recentes.data;
+            const emCurso = emProcessamento.data;
+            const lista = [...emCurso, ...recentes.data.filter(ordem => !emCurso.some(p => p.id === ordem.id))];
             setOrdens(lista.map(ordem => ({
               ...ordem,
               requerConferencia: Boolean(ordem.tomada_em && !ordem.enviada_em && Date.parse(ordem.tomada_em) <= limite),
@@ -209,7 +209,7 @@ export function PreVendas({ userId, operacao = false, administrador = false }: {
       {ordens.length===0 && !consultaErro && <p>Nenhuma ordem na fila.</p>}
       {ordens.map(o=><article key={o.id} className="rounded-xl bg-white p-4 shadow-sm">
         <h3 className="font-semibold">#{o.dados.pedido} · {o.dados.cliente}</h3>
-        <p>{orientacaoExpedicao[o.tipo]} · Revisão {o.revisao}</p>
+        <p><strong>{o.tipo==="liberar"?"Caixa":"Expedição"}</strong> · {orientacaoExpedicao[o.tipo]} · Revisão {o.revisao}</p>
         <p className="mt-1 text-sm text-slate-600">{o.enviada_em
           ? o.confirmada_manualmente ? "Impressão confirmada pela expedição"
             : o.tipo === "liberar" ? "Envio automático registrado" : "Enviada ao Windows"

@@ -6,6 +6,8 @@ param(
     [switch] $ImprimirTeste,
     [Parameter(Mandatory, ParameterSetName = 'OrdemLocal')]
     [switch] $OrdemLocal,
+    [ValidateRange(1,3)][int] $Vias = 1,
+    [ValidateSet('caixa','expedicao')][string] $Setor,
     [Parameter(ParameterSetName = 'OrdemLocal')]
     [ValidateNotNullOrEmpty()][string] $Previa,
     [Parameter(ParameterSetName = 'Fila')]
@@ -27,7 +29,8 @@ function Invoke-DocumentoExpedicao($doc) {
         if ($Previa) {
             $paginas = $doc.PrintController.GetPreviewPageInfo()
             if ($paginas.Count -ne 1) { throw 'A prévia do teste exige uma página.' }
-            $img = [Drawing.Bitmap]::new(827, 1169)
+            $papel = $paginas[0].PhysicalSize
+            $img = [Drawing.Bitmap]::new($papel.Width, $papel.Height)
             $canvas = [Drawing.Graphics]::FromImage($img)
             try {
                 $canvas.Clear([Drawing.Color]::White)
@@ -57,6 +60,10 @@ function Send-ComprovanteToPrinter($Comprovante) {
     & $linha @('') 'divisor'
     & $linha @('CUPOM DE COMPRA / COMPROVANTE DE VENDA') 'titulo'
     & $linha @('COMPROVANTE NÃO FISCAL') 'central-negrito'
+    if ($Setor -eq 'caixa') {
+        & $linha @('CAIXA - PAGAMENTO CONFIRMADO') 'central-negrito'
+        & $linha @('LIBERAR ENTREGA') 'central-negrito'
+    }
     & $linha @('') 'divisor'
     $data = [datetime]::ParseExact($Comprovante.data, 'yyyy-MM-dd', $cultura).ToString('dd/MM/yyyy', $cultura)
     $instante = if ($Comprovante.criado_em -is [datetime]) {
@@ -90,7 +97,8 @@ function Send-ComprovanteToPrinter($Comprovante) {
     & $linha @('Subtotal:', "R$ $(& $dinheiro $Comprovante.subtotal)") 'valores' @(0.59,0.41)
     & $linha @('Desconto:', "R$ $(& $dinheiro $desconto)") 'valores' @(0.59,0.41)
     if ($Comprovante.frete -gt 0) { & $linha @('Frete:', "R$ $(& $dinheiro $Comprovante.frete)") 'valores' @(0.59,0.41) }
-    & $linha @('Total a pagar:', "R$ $(& $dinheiro $Comprovante.total)") 'valores-negrito' @(0.59,0.41)
+    $rotuloTotal = if ($Setor -eq 'caixa') { 'Total da venda:' } else { 'Total a pagar:' }
+    & $linha @($rotuloTotal, "R$ $(& $dinheiro $Comprovante.total)") 'valores-negrito' @(0.59,0.41)
     & $linha @('') 'divisor'
     $condicoes = @{
         pix='PIX'; dinheiro='Dinheiro'; cartao_debito='Cartão de débito'
@@ -118,7 +126,7 @@ function Send-ComprovanteToPrinter($Comprovante) {
         $doc.PrinterSettings.PrinterName = $Impressora
         if (!$doc.PrinterSettings.IsValid) { throw 'A impressora configurada não está disponível neste Windows.' }
         $doc.DocumentName = "AquaERP Comprovante $($Comprovante.numero)"
-        $doc.PrinterSettings.Copies = 1
+        $doc.PrinterSettings.Copies = $Vias
         $doc.PrintController = [Drawing.Printing.StandardPrintController]::new()
         $margem = if ($doc.DefaultPageSettings.PaperSize.Width -gt 500) { 50 } else { 8 }
         $doc.DefaultPageSettings.Margins = [Drawing.Printing.Margins]::new($margem, $margem, $margem, $margem)
@@ -178,8 +186,9 @@ function Send-OrdemToPrinter($Ordem) {
 
     $linhas = [System.Collections.Generic.List[string]]::new()
     if ($EmpresaHml) { $linhas.Add("HOMOLOGAÇÃO - $EmpresaHml - SEM VALOR FISCAL") }
-    $linhas.Add('ORDEM DE EXPEDIÇÃO')
-    $linhas.Add($orientacao)
+    if (!$Ordem.teste) { $linhas.Add('ORDEM DE EXPEDIÇÃO') }
+    if ($Ordem.teste) { $linhas.Add("TESTE - $Setor - SEM VALOR FISCAL") }
+    if (!$Ordem.teste) { $linhas.Add($orientacao) }
     $linhas.Add("Pedido #$($Ordem.dados.pedido) | Revisão $($Ordem.revisao)")
     $linhas.Add("Cliente: $($Ordem.dados.cliente)")
     if ($Ordem.dados.entrega -and $Ordem.dados.endereco_entrega) {
@@ -202,7 +211,7 @@ function Send-OrdemToPrinter($Ordem) {
         if (!$doc.PrinterSettings.IsValid) { throw 'A impressora configurada não está disponível neste Windows.' }
         $doc.DocumentName = "AquaERP Expedição $($Ordem.id)"
         $doc.PrintController = [System.Drawing.Printing.StandardPrintController]::new()
-        $doc.PrinterSettings.Copies = 1
+        $doc.PrinterSettings.Copies = $Vias
         $margem = if ($doc.DefaultPageSettings.PaperSize.Width -gt 500) { 50 } else { 8 }
         $doc.DefaultPageSettings.Margins = [Drawing.Printing.Margins]::new($margem, $margem, $margem, $margem)
         $estado = @{ linha = 0 }
@@ -235,6 +244,15 @@ function Send-OrdemToPrinter($Ordem) {
 if ($OrdemLocal) {
     [Console]::InputEncoding = [System.Text.Encoding]::UTF8
     $pedidoLocal = ConvertFrom-Json -InputObject ([Console]::In.ReadToEnd())
+    if ($Setor) {
+        $EmpresaHml = 'TESTE'
+        if ($pedidoLocal.teste) {
+            $pedidoLocal = @{teste=$true;id='TESTE';tipo='separar';revisao=1;dados=@{pedido='TESTE';cliente='FICTÍCIO'}}
+        } elseif ($Setor -eq 'caixa') {
+            if ($pedidoLocal.tipo -ne 'liberar' -or !$pedidoLocal.comprovante.numero) { throw 'Comprovante inválido.' }
+            $pedidoLocal.comprovante.empresa.nome = 'HOMOLOGAÇÃO - CAIXA'
+        } elseif ($pedidoLocal.tipo -notin 'separar','revisar','cancelar' -or $pedidoLocal.comprovante) { throw 'Ordem inválida.' }
+    }
     if ($Previa) { $EmpresaHml = 'TESTE LOCAL' }
     if ($Previa -and $pedidoLocal.comprovante) { $pedidoLocal.comprovante.empresa.nome = 'HOMOLOGAÇÃO - TESTE LOCAL' }
     Send-OrdemToPrinter $pedidoLocal

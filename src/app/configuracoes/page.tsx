@@ -1,3 +1,4 @@
+import { Impressoras } from "./impressoras";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Sidebar } from "@/components/sidebar";
@@ -33,6 +34,7 @@ export default async function ConfiguracoesPage() {
             <Link className="btn" href="/usuarios">Usuários</Link>
             <Link className="btn" href="/seguranca">Segurança e backups</Link>
           </nav>
+          {empresa.codigo==="EMP-000001" && <Impressoras key={empresa.id} empresa={empresa.id} />}
           <Preferencias inicial={regras} nome={empresa.nome} />
         </> : <p role="alert">Não foi possível identificar os parâmetros da empresa. Atualize a página.</p>}
       </div>

@@ -129,3 +129,16 @@ if ($LASTEXITCODE) { throw 'Teste interrompido' }
 ```
 
 Os arquivos separar13.png e liberar13.png em .homologacao usam dados fictícios. A geração local não consome a fila remota. Para validar o funcionamento físico, confirmar a empresa, a estação autorizada e a fila antes do envio. Usar apenas contas de teste. Duas sessões da mesma conta não comprovam segregação de funções.
+
+### Estação com duas Bematech
+
+Após aplicar 20270129_impressao_setores.sql na homologação, usar Configurações → Impressoras na EMP-000001 com a conta administrativa do piloto. A migração habilita os administradores ativos já participantes da empresa de teste e revoga a retirada pela função antiga de fila única. O script iniciar-expedicao-local.ps1 da Fase 12 fica substituído pelo painel nessa instalação.
+
+No Windows, iniciar o servidor da homologação na raiz do projeto com PowerShell 7 e os dois drivers instalados. Após a compilação, definir $env:AQUA_PWSH=(Get-Command pwsh.exe).Source e executar node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3101. Abrir http://127.0.0.1:3101/configuracoes#impressoras. A estação usa a sessão administrativa atual e o spooler do computador servidor.
+
+- Bematech MP-4200 HS Expedicao recebe separação, revisão e cancelamento.
+- Bematech MP-4200 HS Caixa recebe a liberação com o comprovante não fiscal.
+- O botão de teste imprime uma via fictícia sem consumir a fila. As preferências de destino e quantidade de vias são locais por navegador e empresa. A quantidade física de cópias depende do driver.
+- Manter uma aba ativa no computador, sem suspensão. Cada setor consulta a fila a cada cinco segundos. Ao fechar ou recarregar, reativar os dois setores. Pausar não cancela trabalhos já enviados.
+- A fila preserva a instrução original de cada etapa. Mesmo após o pagamento, a ordem de separação pode estar pendente. Somente a via do Caixa libera a entrega.
+- Em caso de falha, conferir o papel e o spooler antes de resolver a tentativa em Expedição de pré-vendas. O registro de envio comprova que o Windows aceitou a via. A confirmação física cabe ao operador.
