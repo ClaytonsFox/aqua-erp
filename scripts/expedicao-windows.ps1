@@ -41,6 +41,23 @@ function Invoke-DocumentoExpedicao($doc) {
         }
 }
 
+function Add-CabecalhoEmpresa($empresa, [scriptblock] $adicionar) {
+    $br = [cultureinfo]'pt-BR'
+    $nome = ([string]$empresa.nome).Trim()
+    if (!$nome) { $nome = 'AquaERP' }
+    & $adicionar @($nome.ToUpper($br)) 'central-negrito'
+    $documento = ([string]$empresa.documento).Trim()
+    if ($documento) { & $adicionar @("CPF/CNPJ: $documento") 'central' }
+    foreach ($campo in @($empresa.endereco, $empresa.cidade)) {
+        $texto = ([string]$campo).Trim()
+        if ($texto) { & $adicionar @($texto.ToUpper($br)) 'central' }
+    }
+    $fone = ([string]$empresa.fone).Trim()
+    $email = ([string]$empresa.email).Trim()
+    if ($fone) { & $adicionar @("Fone: $fone") 'central' }
+    if ($email) { & $adicionar @("E-mail: $email") 'central' }
+}
+
 function Send-CaixaTermico($Ordem) {
     $v = $Ordem.comprovante
     if ($Ordem.tipo -ne 'liberar' -or !$v.numero -or !$v.itens.Count -or $null -eq $v.total) {
@@ -59,13 +76,12 @@ function Send-CaixaTermico($Ordem) {
     }
     $forma = $formas[$v.condicao]
     if (!$forma) { throw 'Confira a forma de pagamento.' }
-    $nome = if ($v.empresa.nome) { $v.empresa.nome } else { 'AquaERP' }
     $instante = if ($v.criado_em -is [datetime]) { [DateTimeOffset] $v.criado_em }
         else { [DateTimeOffset]::Parse($v.criado_em,[cultureinfo]::InvariantCulture) }
     $hora = [TimeZoneInfo]::ConvertTime($instante,[TimeZoneInfo]::FindSystemTimeZoneById('E. South America Standard Time')).ToString('HH:mm')
     $dia = [datetime]::ParseExact($v.data,'yyyy-MM-dd',$br).ToString('dd/MM/yyyy',$br)
     & $linha @('') 'divisor'
-    & $linha @($nome.ToUpper($br)) 'central-negrito'
+    Add-CabecalhoEmpresa $v.empresa $linha
     & $linha @('') 'divisor'
     & $linha @('CAIXA') 'central-titulo'
     & $linha @('HOMOLOGAÇÃO - SEM VALOR FISCAL') 'titulo'
@@ -112,14 +128,7 @@ function Send-ComprovanteToPrinter($Comprovante) {
         param([string[]] $Campos, [string] $Formato = 'normal', [double[]] $Colunas = @(1))
         $linhas.Add(@{ campos = $Campos; formato = $Formato; colunas = $Colunas })
     }
-    $empresa = $Comprovante.empresa
-    & $linha @( $(if ($empresa.nome) { $empresa.nome.ToUpper($cultura) } else { 'AQUAERP' }) ) 'central-negrito'
-    if ($empresa.documento) { & $linha @("CPF/CNPJ: $($empresa.documento)") 'central' }
-    foreach ($campo in @($empresa.endereco, $empresa.cidade)) {
-        if ($campo) { & $linha @($campo) 'central' }
-    }
-    if ($empresa.fone) { & $linha @("Fone: $($empresa.fone)") 'central' }
-    if ($empresa.email) { & $linha @("E-mail: $($empresa.email)") 'central' }
+    Add-CabecalhoEmpresa $Comprovante.empresa $linha
     & $linha @('') 'divisor'
     & $linha @('CUPOM DE COMPRA / COMPROVANTE DE VENDA') 'titulo'
     & $linha @('COMPROVANTE NÃO FISCAL') 'central-negrito'
