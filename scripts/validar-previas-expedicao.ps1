@@ -12,8 +12,9 @@ foreach ($ordem in $fila.ordens) {
     if ($ordem.tipo -eq 'liberar') {
         $ordem | Add-Member -NotePropertyName comprovante -NotePropertyValue $fila.cupom
     }
+    $setor = if ($ordem.tipo -eq 'liberar') { 'caixa' } else { 'expedicao' }
     $destino = Join-Path $dir "$($ordem.tipo)13.png"
-    $ordem | ConvertTo-Json -Depth 15 -Compress | pwsh.exe -NoProfile -File (Join-Path $PSScriptRoot 'expedicao-windows.ps1') -OrdemLocal -Previa $destino -Impressora $Impressora
+    $ordem | ConvertTo-Json -Depth 15 -Compress | pwsh.exe -NoProfile -File (Join-Path $PSScriptRoot 'expedicao-windows.ps1') -OrdemLocal -Setor $setor -Previa $destino -Impressora $Impressora
     if ($LASTEXITCODE) { throw 'Falha na geração de prévia.' }
     Get-Item $destino | Select-Object Name, Length
 }

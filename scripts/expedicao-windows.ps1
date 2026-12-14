@@ -41,6 +41,69 @@ function Invoke-DocumentoExpedicao($doc) {
         }
 }
 
+function Send-CaixaTermico($Ordem) {
+    $v = $Ordem.comprovante
+    if ($Ordem.tipo -ne 'liberar' -or !$v.numero -or !$v.itens.Count -or $null -eq $v.total) {
+        throw 'Confira a venda antes de liberar a entrega.'
+    }
+    $br = [cultureinfo]'pt-BR'
+    $linhas = [Collections.Generic.List[object]]::new()
+    $linha = {
+        param([string[]] $Campos, [string] $Formato = 'normal', [double[]] $Colunas = @(1))
+        $linhas.Add(@{ campos = $Campos; formato = $Formato; colunas = $Colunas })
+    }
+    $formas = @{
+        pix='Pix'; dinheiro='Dinheiro'; cartao_debito='Cartão de débito'
+        cartao_credito_vencimento='Crédito à vista'
+        cartao_credito_parcelado="Crédito em $($v.parcelas)x"
+    }
+    $forma = $formas[$v.condicao]
+    if (!$forma) { throw 'Confira a forma de pagamento.' }
+    $nome = if ($v.empresa.nome) { $v.empresa.nome } else { 'AquaERP' }
+    $instante = if ($v.criado_em -is [datetime]) { [DateTimeOffset] $v.criado_em }
+        else { [DateTimeOffset]::Parse($v.criado_em,[cultureinfo]::InvariantCulture) }
+    $hora = [TimeZoneInfo]::ConvertTime($instante,[TimeZoneInfo]::FindSystemTimeZoneById('E. South America Standard Time')).ToString('HH:mm')
+    $dia = [datetime]::ParseExact($v.data,'yyyy-MM-dd',$br).ToString('dd/MM/yyyy',$br)
+    & $linha @('') 'divisor'
+    & $linha @($nome.ToUpper($br)) 'central-negrito'
+    & $linha @('') 'divisor'
+    & $linha @('CAIXA') 'central-titulo'
+    & $linha @('HOMOLOGAÇÃO - SEM VALOR FISCAL') 'titulo'
+    & $linha @("Data: $dia","Hora: $hora") 'normal' @(0.54,0.46)
+    $pedido = $Ordem.dados.pedido
+    if (!$pedido -and $v.observacoes -match '^Pré-venda #(\d+)') { $pedido = $Matches[1] }
+    if ($pedido) { & $linha @("Pedido: #$pedido","Venda: #$($v.numero)") 'normal' @(0.54,0.46) }
+    else { & $linha @("Venda: #$($v.numero)") }
+    & $linha @("Vendedor: $($v.vendedor)")
+    & $linha @("Cliente: $($v.cliente)")
+    & $linha @('') 'divisor'
+    $col = @(0.30,0.42,0.28)
+    & $linha @('Qtd.','Unit. (R$)','Líq. (R$)') 'grade-negrito' $col
+    [decimal]$bruto = 0
+    foreach ($item in $v.itens) {
+        $qtd = ([decimal]$item.quantidade).ToString('0.###',$br)
+        $preco = [decimal]$item.preco
+        $bruto += [decimal]::Round([decimal]$item.quantidade * $preco,2,[MidpointRounding]::AwayFromZero)
+        & $linha @("$($item.codigo)  $($item.produto)") 'itens-negrito'
+        & $linha @("$qtd $($item.unidade)",$preco.ToString('N2',$br),([decimal]$item.total).ToString('N2',$br)) 'grade-valor' $col
+    }
+    & $linha @('') 'divisor'
+    $frete = [decimal]$v.frete
+    $total = [decimal]$v.total
+    $desconto = $bruto + $frete - $total
+    if ($desconto -lt 0) { throw 'Confira o total do comprovante.' }
+    & $linha @('Subtotal bruto:',"R$ $($bruto.ToString('N2',$br))") 'valores' @(0.5,0.5)
+    & $linha @('Desconto:',"R$ $($desconto.ToString('N2',$br))") 'valores' @(0.5,0.5)
+    if ($frete -gt 0) { & $linha @('Frete:',"R$ $($frete.ToString('N2',$br))") 'valores' @(0.5,0.5) }
+    & $linha @('TOTAL:',"R$ $($total.ToString('N2',$br))") 'valores-negrito' @(0.4,0.6)
+    & $linha @('Pagamento:',$forma) 'valores' @(0.39,0.61)
+    & $linha @('') 'divisor'
+    & $linha @('PAGAMENTO CONFIRMADO') 'central-negrito'
+    & $linha @('LIBERAR ENTREGA') 'central-titulo'
+    & $linha @('') 'divisor'
+    Send-LinhasTermicas $linhas "AquaERP Caixa $($v.numero)"
+}
+
 function Send-ComprovanteToPrinter($Comprovante) {
     $cultura = [cultureinfo] 'pt-BR'
     $dinheiro = { param($valor) ([decimal] $valor).ToString('N2', $cultura) }
@@ -60,10 +123,6 @@ function Send-ComprovanteToPrinter($Comprovante) {
     & $linha @('') 'divisor'
     & $linha @('CUPOM DE COMPRA / COMPROVANTE DE VENDA') 'titulo'
     & $linha @('COMPROVANTE NÃO FISCAL') 'central-negrito'
-    if ($Setor -eq 'caixa') {
-        & $linha @('CAIXA - PAGAMENTO CONFIRMADO') 'central-negrito'
-        & $linha @('LIBERAR ENTREGA') 'central-negrito'
-    }
     & $linha @('') 'divisor'
     $data = [datetime]::ParseExact($Comprovante.data, 'yyyy-MM-dd', $cultura).ToString('dd/MM/yyyy', $cultura)
     $instante = if ($Comprovante.criado_em -is [datetime]) {
@@ -97,7 +156,7 @@ function Send-ComprovanteToPrinter($Comprovante) {
     & $linha @('Subtotal:', "R$ $(& $dinheiro $Comprovante.subtotal)") 'valores' @(0.59,0.41)
     & $linha @('Desconto:', "R$ $(& $dinheiro $desconto)") 'valores' @(0.59,0.41)
     if ($Comprovante.frete -gt 0) { & $linha @('Frete:', "R$ $(& $dinheiro $Comprovante.frete)") 'valores' @(0.59,0.41) }
-    $rotuloTotal = if ($Setor -eq 'caixa') { 'Total da venda:' } else { 'Total a pagar:' }
+    $rotuloTotal = 'Total a pagar:'
     & $linha @($rotuloTotal, "R$ $(& $dinheiro $Comprovante.total)") 'valores-negrito' @(0.59,0.41)
     & $linha @('') 'divisor'
     $condicoes = @{
@@ -217,7 +276,7 @@ function Send-LinhasTermicas($linhas, $nomeDocumento) {
                         $Pagina.Graphics.DrawLine([Drawing.Pens]::Black,$x,$y,$x,($y+$altura))
                     }
                     $alinhamento = if ($r.formato -eq 'grade-negrito' -or ($r.formato -eq 'grade' -and $i -eq 2) -or $r.formato -like 'central*' -or $r.formato -eq 'titulo') { $formatos.centro }
-                        elseif (($r.formato -like 'itens*' -and $i -ge 2) -or ($r.formato -like 'valores*' -and $i -eq 1)) { $formatos.direita }
+                        elseif (($r.formato -eq 'grade-valor' -and $i -gt 0) -or ($r.formato -like 'itens*' -and $i -ge 2) -or ($r.formato -like 'valores*' -and $i -eq 1)) { $formatos.direita }
                         else { $formatos.esquerda }
                     $caixa = [Drawing.RectangleF]::new($x, $y, $w, $altura)
                     $Pagina.Graphics.DrawString([string] $r.campos[$i], $fonte, [Drawing.Brushes]::Black, $caixa, $alinhamento)
@@ -240,6 +299,7 @@ function Send-LinhasTermicas($linhas, $nomeDocumento) {
 }
 
 function Send-OrdemToPrinter($Ordem) {
+    if ($Setor -eq 'caixa' -and !$Ordem.teste) { Send-CaixaTermico $Ordem; return }
     if ($Ordem.comprovante) { Send-ComprovanteToPrinter $Ordem.comprovante; return }
     if (!$Ordem.teste -and $Ordem.tipo -in 'separar','revisar','cancelar' -and ($Setor -eq 'expedicao' -or $Ordem.dados.empresa_nome)) {
         Send-ExpedicaoTermica $Ordem
@@ -319,11 +379,11 @@ if ($OrdemLocal) {
             $pedidoLocal = @{teste=$true;id='TESTE';tipo='separar';revisao=1;dados=@{pedido='TESTE';cliente='FICTÍCIO'}}
         } elseif ($Setor -eq 'caixa') {
             if ($pedidoLocal.tipo -ne 'liberar' -or !$pedidoLocal.comprovante.numero) { throw 'Comprovante inválido.' }
-            $pedidoLocal.comprovante.empresa.nome = 'HOMOLOGAÇÃO - CAIXA'
+            # O cabeçalho preserva a empresa e identifica a homologação separadamente.
         } elseif ($pedidoLocal.tipo -notin 'separar','revisar','cancelar' -or $pedidoLocal.comprovante) { throw 'Ordem inválida.' }
     }
     if ($Previa) { $EmpresaHml = 'TESTE LOCAL' }
-    if ($Previa -and $pedidoLocal.comprovante) { $pedidoLocal.comprovante.empresa.nome = 'HOMOLOGAÇÃO - TESTE LOCAL' }
+    if ($Previa -and !$Setor -and $pedidoLocal.comprovante) { $pedidoLocal.comprovante.empresa.nome = 'HOMOLOGAÇÃO - TESTE LOCAL' }
     Send-OrdemToPrinter $pedidoLocal
     return
 }
