@@ -111,9 +111,67 @@ function Send-ComprovanteToPrinter($Comprovante) {
     & $linha @('VOLTE SEMPRE!') 'central'
     & $linha @('') 'divisor'
 
+    Send-LinhasTermicas $linhas "AquaERP Comprovante $($Comprovante.numero)"
+}
+
+function Send-ExpedicaoTermica($Ordem) {
+    $d = $Ordem.dados
+    $linhas = [Collections.Generic.List[object]]::new()
+    $linha = {
+        param([string[]] $Campos, [string] $Formato = 'normal', [double[]] $Colunas = @(1))
+        $linhas.Add(@{ campos = $Campos; formato = $Formato; colunas = $Colunas })
+    }
+    $instante = if ($Ordem.criada_em -is [datetime]) { [DateTimeOffset] $Ordem.criada_em }
+        elseif ($Ordem.criada_em) { [DateTimeOffset]::Parse($Ordem.criada_em,[cultureinfo]::InvariantCulture) }
+    $dia = $hora = '-'
+    if ($instante) {
+        $local = [TimeZoneInfo]::ConvertTime($instante,[TimeZoneInfo]::FindSystemTimeZoneById('E. South America Standard Time'))
+        $dia = $local.ToString('dd/MM/yyyy',[cultureinfo]::InvariantCulture)
+        $hora = $local.ToString('HH:mm')
+    }
+    $nome = if ($d.empresa_nome) { $d.empresa_nome } else { 'AquaERP' }
+    & $linha @('') 'divisor'
+    & $linha @($nome.ToUpper([cultureinfo]'pt-BR')) 'central-negrito'
+    & $linha @('') 'divisor'
+    & $linha @('EXPEDIÇÃO') 'central-titulo'
+    if ($EmpresaHml) { & $linha @('HOMOLOGAÇÃO - SEM VALOR FISCAL') 'titulo' }
+    if ($Ordem.tipo -eq 'revisar') { & $linha @("REVISAR - REVISÃO $($Ordem.revisao)") 'central-negrito' }
+    if ($Ordem.tipo -eq 'cancelar') { & $linha @('CANCELAR SEPARAÇÃO') 'central-negrito' }
+    & $linha @("Data: $dia","Hora: $hora") 'normal' @(0.54,0.46)
+    & $linha @("Pedido: #$($d.pedido)")
+    & $linha @("Vendedor: $($d.vendedor)")
+    & $linha @("Cliente: $($d.cliente)")
+    & $linha @('') 'divisor'
+    if ([decimal]$d.frete_valor -gt 0) {
+        & $linha @('DELIVERY') 'central-titulo'
+        & $linha @("Rua: $($d.endereco_entrega)")
+        & $linha @("Nº: $($d.numero_endereco)","Telefone: $($d.telefone)") 'normal' @(0.3,0.7)
+        & $linha @("Transportadora: $($d.frete_empresa)")
+        & $linha @("Obs.: $($d.observacoes)")
+        & $linha @('') 'divisor'
+    }
+    if ($Ordem.tipo -ne 'cancelar') {
+        $col = @(0.29,0.47,0.24)
+        & $linha @('Cód.','Descrição','Qtd.') 'grade-negrito' $col
+        foreach ($item in $d.itens) {
+            $qtd = ([decimal]$item.quantidade).ToString('0.###',[cultureinfo]'pt-BR')
+            & $linha @($item.codigo,$item.produto,"$qtd $($item.unidade)") 'grade' $col
+        }
+        & $linha @('') 'divisor'
+        if ($d.mensagem) {
+            & $linha @($d.mensagem) 'central'
+            & $linha @('') 'divisor'
+        }
+    }
+    Send-LinhasTermicas $linhas "AquaERP Expedição $($Ordem.id)"
+}
+
+function Send-LinhasTermicas($linhas, $nomeDocumento) {
     $doc = [Drawing.Printing.PrintDocument]::new()
     $fonts = @{
         normal = [Drawing.Font]::new('Arial', 9); negrito = [Drawing.Font]::new('Arial', 9, [Drawing.FontStyle]::Bold)
+        sublinhado = [Drawing.Font]::new('Arial',9,([Drawing.FontStyle]::Bold -bor [Drawing.FontStyle]::Underline))
+        grade = [Drawing.Font]::new('Arial',7.5)
         titulo = [Drawing.Font]::new('Arial', 6.5, [Drawing.FontStyle]::Bold)
         itens = [Drawing.Font]::new('Arial', 8); 'itens-negrito' = [Drawing.Font]::new('Arial', 8, [Drawing.FontStyle]::Bold)
     }
@@ -125,7 +183,7 @@ function Send-ComprovanteToPrinter($Comprovante) {
     try {
         $doc.PrinterSettings.PrinterName = $Impressora
         if (!$doc.PrinterSettings.IsValid) { throw 'A impressora configurada não está disponível neste Windows.' }
-        $doc.DocumentName = "AquaERP Comprovante $($Comprovante.numero)"
+        $doc.DocumentName = $nomeDocumento
         $doc.PrinterSettings.Copies = $Vias
         $doc.PrintController = [Drawing.Printing.StandardPrintController]::new()
         $margem = if ($doc.DefaultPageSettings.PaperSize.Width -gt 500) { 50 } else { 8 }
@@ -144,17 +202,21 @@ function Send-ComprovanteToPrinter($Comprovante) {
                     $estado.linha++
                     continue
                 }
-                $fonte = if ($r.formato -eq 'titulo') { $fonts.titulo } elseif ($r.formato -like 'itens*') { $fonts[$r.formato] }
+                $fonte = if ($r.formato -eq 'central-titulo') { $fonts.sublinhado } elseif ($r.formato -eq 'grade') { $fonts.grade } elseif ($r.formato -eq 'titulo') { $fonts.titulo } elseif ($r.formato -like 'itens*') { $fonts[$r.formato] }
                     elseif ($r.formato -like '*negrito') { $fonts.negrito } else { $fonts.normal }
                 $altura = 0
                 for ($i = 0; $i -lt $r.campos.Count; $i++) {
                     $altura = [Math]::Max($altura, [Math]::Ceiling($Pagina.Graphics.MeasureString($r.campos[$i] + ' ', $fonte, [int] ($largura * $r.colunas[$i])).Height))
                 }
+                if ($r.formato -eq 'grade') { $altura = [Math]::Max([double]32,[double]$altura) }
                 if ($y + $altura -gt $limites.Bottom -and $y -gt $limites.Top) { $Pagina.HasMorePages = $true; return }
                 $x = [single] $limites.Left
                 for ($i = 0; $i -lt $r.campos.Count; $i++) {
                     $w = [single] ($largura * $r.colunas[$i])
-                    $alinhamento = if ($r.formato -like 'central*' -or $r.formato -eq 'titulo') { $formatos.centro }
+                    if ($r.formato -like 'grade*' -and $i -gt 0) {
+                        $Pagina.Graphics.DrawLine([Drawing.Pens]::Black,$x,$y,$x,($y+$altura))
+                    }
+                    $alinhamento = if ($r.formato -eq 'grade-negrito' -or ($r.formato -eq 'grade' -and $i -eq 2) -or $r.formato -like 'central*' -or $r.formato -eq 'titulo') { $formatos.centro }
                         elseif (($r.formato -like 'itens*' -and $i -ge 2) -or ($r.formato -like 'valores*' -and $i -eq 1)) { $formatos.direita }
                         else { $formatos.esquerda }
                     $caixa = [Drawing.RectangleF]::new($x, $y, $w, $altura)
@@ -162,6 +224,9 @@ function Send-ComprovanteToPrinter($Comprovante) {
                     $x += $w
                 }
                 $y += $altura
+                if ($r.formato -eq 'grade-negrito') {
+                    $Pagina.Graphics.DrawLine([Drawing.Pens]::Black,[single]$limites.Left,$y,[single]($limites.Left+$largura),$y)
+                }
                 $estado.linha++
             }
             $Pagina.HasMorePages = $false
@@ -176,6 +241,10 @@ function Send-ComprovanteToPrinter($Comprovante) {
 
 function Send-OrdemToPrinter($Ordem) {
     if ($Ordem.comprovante) { Send-ComprovanteToPrinter $Ordem.comprovante; return }
+    if (!$Ordem.teste -and $Ordem.tipo -in 'separar','revisar','cancelar' -and ($Setor -eq 'expedicao' -or $Ordem.dados.empresa_nome)) {
+        Send-ExpedicaoTermica $Ordem
+        return
+    }
     $orientacao = @{
         separar = 'SEPARAR - AGUARDANDO PAGAMENTO'
         revisar = 'REVISAR - AGUARDANDO PAGAMENTO'

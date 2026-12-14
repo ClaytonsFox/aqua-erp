@@ -13,6 +13,7 @@ export type Configuracoes = {
   formato_venda: Formato;
   formato_baixa: Formato;
   rodape: string;
+  mensagem_expedicao?: string;
   cor: string;
   logo: string | null;
 };

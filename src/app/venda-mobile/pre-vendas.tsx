@@ -13,9 +13,10 @@ type Pedido = {
   caixa_ate: string | null;
   clientes_fornecedores: Cliente | null; pre_venda_itens: Item[];
 };
-type Ordem = { id: number; pre_venda_id: string; revisao: number; tipo: "separar" | "revisar" | "cancelar" | "liberar";
+type Ordem = { criada_em: string; id: number; pre_venda_id: string; revisao: number; tipo: "separar" | "revisar" | "cancelar" | "liberar";
   tomada_em: string | null; enviada_em: string | null; tentativa_id: string | null; confirmada_manualmente: boolean; dados: {
-  pedido: number; cliente: string; itens: { produto: string; quantidade: number; unidade: string }[];
+  pedido: number; cliente: string; empresa_nome?: string; vendedor?: string; mensagem?: string;
+  frete_valor?: number; telefone?: string; numero_endereco?: string; itens: { codigo?: string; produto: string; quantidade: number; unidade: string }[];
   entrega?: boolean; endereco_entrega?: string; frete_empresa?: string; observacoes?: string;
 } };
 const moeda = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
@@ -55,7 +56,7 @@ export function PreVendas({ userId, operacao = false, administrador = false }: {
     if (visao === "catalogo") return;
     async function carregar() {
       if (visao === "expedicao") {
-        const campos = "id,pre_venda_id,revisao,tipo,dados,tomada_em,enviada_em,tentativa_id,confirmada_manualmente";
+        const campos = "id,criada_em,pre_venda_id,revisao,tipo,dados,tomada_em,enviada_em,tentativa_id,confirmada_manualmente";
         const [recentes, emProcessamento] = await Promise.all([
           db.from("expedicao_fila").select(campos).order("id",{ascending:false}).limit(30).returns<Ordem[]>(),
           db.from("expedicao_fila").select(campos).is("enviada_em",null).not("tomada_em","is",null).limit(2).returns<Ordem[]>(),
@@ -237,7 +238,8 @@ export function PreVendas({ userId, operacao = false, administrador = false }: {
         </div>}
       </article>)}
     </section>}
-    {impressao && <ReciboImpressao title={`Ordem de expedição #${impressao.dados.pedido}`}
+    {impressao && impressao.tipo!=="liberar" && <ViaExpedicao ordem={impressao} fechar={()=>setImpressao(undefined)} />}
+    {impressao && impressao.tipo==="liberar" && <ReciboImpressao title={`Ordem de expedição #${impressao.dados.pedido}`}
       company={{ name: "Ordem de expedição" }} modelo="venda" close={() => setImpressao(undefined)}>
       <p className="voucher-section text-center font-bold uppercase">{orientacaoExpedicao[impressao.tipo]}</p>
       <dl className="voucher-section">
@@ -248,12 +250,37 @@ export function PreVendas({ userId, operacao = false, administrador = false }: {
         <CampoRecibo label="Transportadora">{impressao.dados.frete_empresa}</CampoRecibo>
         <CampoRecibo label="Observações">{impressao.dados.observacoes}</CampoRecibo>
       </dl>
-      {(impressao.tipo === "separar" || impressao.tipo === "revisar") &&
-        <ul className="voucher-section">
-          {impressao.dados.itens.map((item, index) => <li className="mb-1 [break-inside:avoid]" key={index}>
-            <strong>{quantidade.format(item.quantidade)} {item.unidade}</strong> · {item.produto}
-          </li>)}
-        </ul>}
     </ReciboImpressao>}
   </main>;
+}
+
+function ViaExpedicao({ordem,fechar}:{ordem:Ordem;fechar:()=>void}) {
+  const d=ordem.dados;
+  const instante=new Date(ordem.criada_em);
+  const timeZone="America/Sao_Paulo";
+  return <ReciboImpressao title={"Expedição #"+d.pedido} company={{name:d.empresa_nome||"AquaERP"}} modelo="venda" close={fechar}>
+    <div className="break-words text-left">
+      <h3 className="my-2 border-t pt-1 text-center font-bold underline">EXPEDIÇÃO</h3>
+      {process.env.NEXT_PUBLIC_AQUA_AMBIENTE==="homologacao" && <p className="text-center text-xs">HOMOLOGAÇÃO - SEM VALOR FISCAL</p>}
+      {ordem.tipo!=="separar" && <strong>{orientacaoExpedicao[ordem.tipo]} · Revisão {ordem.revisao}</strong>}
+      <div className="grid grid-cols-2"><span>Data: {instante.toLocaleDateString("pt-BR",{timeZone})}</span>
+        <span>Hora: {instante.toLocaleTimeString("pt-BR",{timeZone,hour:"2-digit",minute:"2-digit"})}</span></div>
+      <p>Pedido: #{d.pedido}</p><p>Vendedor: {d.vendedor}</p><p>Cliente: {d.cliente}</p>
+      {Number(d.frete_valor)>0 && <div className="mt-3 border-t pt-1">
+        <h3 className="mb-2 text-center font-bold underline">DELIVERY</h3>
+        <p>Rua: {d.endereco_entrega}</p>
+        <div className="flex justify-between"><span>Nº: {d.numero_endereco}</span><span>Telefone: {d.telefone}</span></div>
+        <p>Transportadora: {d.frete_empresa}</p><p>Obs.: {d.observacoes}</p>
+      </div>}
+      {ordem.tipo!=="cancelar" && <>
+        <table className="mt-3 w-full table-fixed border-y border-black text-xs">
+          <thead><tr className="divide-x divide-black border-b border-black text-center"><th className="w-[29%]">Cód.</th><th>Descrição</th><th className="w-1/4">Qtd.</th></tr></thead>
+          <tbody>{d.itens.map((item,i)=><tr key={i} className="divide-x divide-black align-top [break-inside:avoid]">
+            <td className="py-2">{item.codigo}</td><td className="p-2">{item.produto}</td>
+            <td className="py-2 text-center">{quantidade.format(item.quantidade)} {item.unidade}</td></tr>)}</tbody>
+        </table>
+        {d.mensagem && <p className="border-b border-black py-2 text-center whitespace-pre-wrap">{d.mensagem}</p>}
+      </>}
+    </div>
+  </ReciboImpressao>;
 }

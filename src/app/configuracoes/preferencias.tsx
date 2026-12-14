@@ -60,6 +60,7 @@ export function Preferencias({ inicial, nome }: { inicial: Configuracoes; nome: 
       formato_venda: dados.get("venda") as Formato,
       formato_baixa: dados.get("baixa") as Formato,
       cor, logo, rodape,
+      mensagem_expedicao: String(dados.get("mensagem_expedicao") ?? "").trim(),
     };
     aguardar(true);
     falha("");
@@ -135,6 +136,11 @@ export function Preferencias({ inicial, nome }: { inicial: Configuracoes; nome: 
               </label>
               {logo&&<button type="button" className="btn" onClick={()=>{definirLogo(null);marcar(true);avisar("");}}>Remover logotipo</button>}
             </div>
+            <label>Mensagem da Expedição
+              <textarea name="mensagem_expedicao" className="input mt-1 block w-full" rows={3} maxLength={240}
+                defaultValue={base.mensagem_expedicao ?? ""} placeholder="Ex. Confira as quantidades antes de entregar." />
+              <span className={ajuda}>Até 240 caracteres. Aparece abaixo dos itens nas novas ordens. Deixe em branco para omitir.</span>
+            </label>
             <label>Rodapé dos recibos
               <textarea className="input mt-1 block w-full" maxLength={180} rows={2} value={rodape} onChange={ev=>definirRodape(ev.target.value)}/>
             </label>
