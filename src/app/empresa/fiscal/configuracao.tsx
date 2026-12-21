@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import { Procedencia } from "./procedencia";
 import { pendenciasFiscais } from "./pendencias";
 import { createClient } from "@/lib/supabase/client";
 
@@ -132,6 +133,7 @@ export function ConfiguracaoFiscal({ empresa }: { empresa: string }) {
   return (
     <>
       <h2 className="font-bold">{empresa}</h2>
+      {dados && <Procedencia produtos={dados.produtos} />}
       <nav className="my-4 flex flex-wrap gap-2" aria-label="Cadastros fiscais">
         {(Object.keys(abas) as Tabela[]).map((k) => (
           <button key={k} className="btn" aria-pressed={k === tabela} onClick={() => selecionar(k)}>
