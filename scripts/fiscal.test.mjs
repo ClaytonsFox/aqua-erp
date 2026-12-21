@@ -8,7 +8,10 @@ import {
 } from "./fiscal-banco.mjs";
 
 test("Fiscal 1.0 em PostgreSQL descartável", async (t) => {
-  const db = instanciaFiscal();
+  const db =
+    process.env.FISCAL_PG_LOCAL === "1"
+      ? await (await import("./fiscal-postgres.mjs")).postgresFiscal()
+      : instanciaFiscal();
   t.after(() => db.close());
   const query = async (statement, ...args) => (await db.query(statement, args)).rows;
   await bancoFiscal(db);
@@ -16,6 +19,10 @@ test("Fiscal 1.0 em PostgreSQL descartável", async (t) => {
     assert.equal(await verificarCompatibilidade(db), true);
   });
   const [admin, operator, inactive] = await query("select id from usuarios order by email");
+  assert.equal(
+    (await query("select nivel_acesso from usuarios where id=$1", operator.id))[0].nivel_acesso,
+    "operador",
+  );
   const login = async (user) => {
     await db.exec("set role authenticated");
     await query("select set_config('request.jwt.claim.sub',$1,false)", user.id);
@@ -222,7 +229,7 @@ test("Fiscal 1.0 em PostgreSQL descartável", async (t) => {
     assert.equal((await snapshot()).estoque, 20);
   });
 
-  await t.test("cartão gera repasses somente na aprovação e não duplica parcelas", async () => {
+  await t.test("cartão gera repasses somente na aprovação e não duplica parcelas", async (cartao) => {
     await db.exec("reset role");
     const [conta] = await query(
       "insert into contas_financeiras(nome,tipo) values ('Banco HML','conta_corrente') returning id",
@@ -256,5 +263,21 @@ test("Fiscal 1.0 em PostgreSQL descartável", async (t) => {
         [+parcela.valor_bruto, +parcela.valor_taxa, +parcela.valor_liquido],
         [20, 0.6, 19.4],
       );
+    await cartao.test(
+      "reaplicar com recebimento existente preserva todos os títulos e o relatório",
+      async () => {
+        const titulos = () => query("select to_jsonb(f) as titulo from financeiro f order by id");
+        const anteriores = await titulos();
+        assert.ok(anteriores.length >= 3);
+        const saldos = await snapshot();
+        await db.exec("reset role");
+        assert.equal(await verificarCompatibilidade(db), true);
+        await login(admin);
+        assert.deepEqual(await titulos(), anteriores);
+        assert.deepEqual(await snapshot(), saldos);
+        await assert.rejects(confirmar(), /já recebida/);
+        assert.equal((await parcelas()).length, 3);
+      },
+    );
   });
 });

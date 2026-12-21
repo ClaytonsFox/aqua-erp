@@ -7,7 +7,8 @@ const migration = "20270213_fiscal_fase1.sql";
 const sql = (file) => readFileSync(new URL("../supabase/" + file, import.meta.url), "utf8");
 
 export async function bancoFiscal(db) {
-  await db.exec(`
+  if (!db.nativo)
+    await db.exec(`
     create schema auth;
     create schema extensions;
     create role anon;
@@ -20,6 +21,11 @@ export async function bancoFiscal(db) {
     grant usage on schema auth to authenticated;
     create function extensions.gen_random_uuid() returns uuid language sql as 'select pg_catalog.gen_random_uuid()';
   `);
+  await aplicarBase(db);
+  await dadosFicticios(db);
+}
+
+export async function aplicarBase(db) {
   await db.exec(sql("schema.sql"));
   // Ordenar pelos identificadores, inclusive quando há hora após a data.
   const files = readdirSync(new URL("../supabase/migrations/", import.meta.url)).sort(
@@ -35,13 +41,16 @@ export async function bancoFiscal(db) {
       throw new Error(file + " " + e.message + " " + e.where);
     }
   }
+}
 
+async function dadosFicticios(db) {
   await db.exec(`
     set timezone='America/Sao_Paulo';
     grant usage on schema private to authenticated;
     insert into empresa(razao_social) values ('Empresa fictícia');
     insert into auth.users(id,email) select gen_random_uuid(),n||'@example.invalid' from generate_series(1,3) n;
     update usuarios set nivel_acesso='administrador' where email<>'2@example.invalid';
+    update usuarios set nivel_acesso='operador' where email='2@example.invalid';
     update usuarios set status='ativo' where email<>'3@example.invalid';
     grant select,insert,update,delete on produtos,clientes_fornecedores,vendas,itens_venda,financeiro,movimentacoes_estoque to authenticated;
   `);

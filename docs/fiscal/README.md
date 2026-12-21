@@ -4,6 +4,8 @@
 
 **Resultado local com ressalvas. Aguardando aprovação do proprietário.** Nenhum merge, deploy ou acesso ao banco produtivo. A versão original da sequência de migrações não passa em instalação limpa.
 
+> **Atualização** — Consulte a [homologação final com PostgreSQL, Auth e PostgREST reais](final/README.md). O relatório abaixo documenta a rodada inicial. Na rodada final, o teste de operador passou a exigir explicitamente esse perfil.
+
 ## Instalação isolada
 
 PGlite 0.6.3 descartável, com pgcrypto e btree_gist reais, papéis de teste, auth.uid() local e dados fictícios. Os testes leem os arquivos SQL na íntegra. Não há substituições no executor. Nenhum arquivo de migração preexistente sofreu alteração. O ambiente simula o contrato de autenticação e permissões básicas do Supabase.

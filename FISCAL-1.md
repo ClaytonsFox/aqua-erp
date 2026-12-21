@@ -2,6 +2,8 @@
 
 Base de revisão da [Issue #1](https://github.com/ClaytonsFox/aqua-erp/issues/1): main em 899e4a3. O cadastro desta base usa empresa.id = 1. A proposta não é aplicável sem adaptação a uma instalação multiempresa. Nela, revisar isolamento por organização, chaves compostas, permissões, produtos e migrações intermediárias antes de qualquer aplicação.
 
+[Homologação final, compatibilidade e plano de implantação](docs/fiscal/final/README.md)
+
 ## Como revisar
 
 1. Use apenas banco descartável com dados fictícios. Entre como administrador ativo e abra Minha empresa → Configuração fiscal. A tela antiga e as vendas continuam independentes do cadastro fiscal. Sem registro de empresa, complete primeiro o emitente fictício.
