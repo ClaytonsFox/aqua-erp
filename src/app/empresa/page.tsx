@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Sidebar } from "@/components/sidebar";
 import { lerEmpresa } from "@/lib/empresa";
@@ -22,6 +23,7 @@ export default async function EmpresaPage() {
       <main className="min-w-0 flex-1 p-6 lg:p-10">
         <h1 className="mb-2 text-3xl font-bold">Minha empresa</h1>
         <p className="mb-6 text-sm text-slate-600">Dados do emitente usados nos recibos de venda e nos relatórios financeiros.</p>
+        <Link href="/empresa/fiscal" className="btn mb-4">Configuração fiscal</Link>
         {error ? <p role="alert" className="text-red-700">Não foi possível carregar o cadastro. {error.message}</p>
           : <EmpresaForm company={company} />}
       </main>
