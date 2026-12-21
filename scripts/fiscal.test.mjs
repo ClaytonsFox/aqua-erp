@@ -1,54 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
-import { PGlite } from "@electric-sql/pglite";
-import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist";
-
-const migration = "20270213_fiscal_fase1.sql";
-const sql = (file) =>
-  readFileSync(new URL("../supabase/" + file, import.meta.url), "utf8").replaceAll("\r\n", "\n");
+import {
+  bancoFiscal,
+  instanciaFiscal,
+  concluirMigracoes,
+  verificarCompatibilidade,
+} from "./fiscal-banco.mjs";
 
 test("Fiscal 1.0 em PostgreSQL descartável", async (t) => {
-  const db = new PGlite({ extensions: { btree_gist } });
+  const db = instanciaFiscal();
   t.after(() => db.close());
   const query = async (statement, ...args) => (await db.query(statement, args)).rows;
-  await db.exec(`
-    create schema auth;
-    create schema extensions;
-    create role anon;
-    create role authenticated;
-    create role service_role;
-    create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb);
-    create function auth.uid() returns uuid language sql as $$
-      select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid
-    $$;
-    grant usage on schema auth to authenticated;
-    create function extensions.gen_random_uuid() returns uuid language sql as 'select pg_catalog.gen_random_uuid()';
-  `);
-  await db.exec(sql("schema.sql").replace("create extension if not exists pgcrypto;", ""));
-  const files = readdirSync(new URL("../supabase/migrations/", import.meta.url)).sort();
-  for (const file of files.filter((f) => /^\d+.*\.sql$/.test(f) && f < migration)) {
-    // 20270110 procura este SELECT legado em uma linha, literalmente.
-    const ddl = sql("migrations/" + file).replace(
-      /select a\.\* into adquirente\s+from public\.adquirentes_cartoes a/g,
-      "select a.* into adquirente from public.adquirentes_cartoes a",
-    );
-    try {
-      await db.exec(ddl);
-    } catch (e) {
-      throw new Error(file + " " + e.message + " " + e.where);
-    }
-  }
-
-  await db.exec(`
-    set timezone='America/Sao_Paulo';
-    grant usage on schema private to authenticated;
-    insert into empresa(razao_social) values ('Empresa fictícia');
-    insert into auth.users(id,email) select gen_random_uuid(),n||'@example.invalid' from generate_series(1,3) n;
-    update usuarios set nivel_acesso='administrador' where email<>'2@example.invalid';
-    update usuarios set status='ativo' where email<>'3@example.invalid';
-    grant select,insert,update,delete on produtos,clientes_fornecedores,vendas,itens_venda,financeiro,movimentacoes_estoque to authenticated;
-  `);
+  await bancoFiscal(db);
+  await t.test("compatibilidade não altera a função após 20270110", async () => {
+    assert.equal(await verificarCompatibilidade(db), true);
+  });
   const [admin, operator, inactive] = await query("select id from usuarios order by email");
   const login = async (user) => {
     await db.exec("set role authenticated");
@@ -110,7 +76,7 @@ test("Fiscal 1.0 em PostgreSQL descartável", async (t) => {
   assert.equal(before.mix[0].margem, 18);
   assert.deepEqual([before.estoque, before.valor, before.pagar, before.receber], [8, 88, 110, 40]);
   await db.exec("reset role");
-  await db.exec(sql("migrations/" + migration));
+  await concluirMigracoes(db);
   await login(admin);
   assert.deepEqual(await snapshot(), before);
 
@@ -225,6 +191,22 @@ test("Fiscal 1.0 em PostgreSQL descartável", async (t) => {
     await query("update fiscal_perfis set fim='2099-12-31' where id=$1", current.id);
     assert.equal((await resolve("2100-01-01")).perfil, null);
   });
+  await t.test("operador não aprova, não altera vigência e não forja auditoria", async () => {
+    await login(operator);
+    for (const tabela of ["fiscal_perfis", "fiscal_regras", "fiscal_classificacoes"]) {
+      assert.deepEqual(await query("select id from " + tabela), []);
+      assert.deepEqual(await query("update " + tabela + " set fim=current_date returning id"), []);
+    }
+    assert.deepEqual(
+      await query("update fiscal_regras set estado='aprovada' where estado='pendente' returning id"),
+      [],
+    );
+    await assert.rejects(query("insert into fiscal_auditoria(tabela) values ('teste')"), {
+      code: "42501",
+    });
+    await login(admin);
+    assert.equal((await resolve("2027-02-01")).regra, draft.id);
+  });
   await t.test("compra, custo histórico, estoque, títulos, DRE e cancelamento", async () => {
     assert.deepEqual(await snapshot(), baseline);
     const cancel = (id) =>
@@ -238,5 +220,41 @@ test("Fiscal 1.0 em PostgreSQL descartável", async (t) => {
     assert.deepEqual([after.estoque, after.valor, after.pagar, after.receber], [18, 198, 220, 40]);
     await cancel(second.id);
     assert.equal((await snapshot()).estoque, 20);
+  });
+
+  await t.test("cartão gera repasses somente na aprovação e não duplica parcelas", async () => {
+    await db.exec("reset role");
+    const [conta] = await query(
+      "insert into contas_financeiras(nome,tipo) values ('Banco HML','conta_corrente') returning id",
+    );
+    const [plano] = await query(
+      `insert into adquirentes_cartoes(nome,conta_financeira_id,taxa_credito_parcelado,modalidade,prazo_recebimento_dias,regra_prazo)
+      values ('Plano HML',$1,3,'cartao_credito_parcelado',30,'dias_por_parcela') returning id`,
+      conta.id,
+    );
+    await login(admin);
+    const [venda] = await query(
+      `select id from registrar_venda_erp($1,current_date,'cartao_credito_parcelado',3,$2,false,true,false,null,$3,null,0)`,
+      partner.id,
+      plano.id,
+      JSON.stringify([{ produto_id: product.id, quantidade: 3, preco_unitario: 20, desconto: 0 }]),
+    );
+    const parcelas = () =>
+      query(
+        "select valor_bruto,valor_taxa,valor_liquido from financeiro where venda_id=$1 and status<>'cancelado'",
+        venda.id,
+      );
+    assert.equal((await parcelas()).length, 0);
+    const confirmar = () =>
+      query("select receber_cartao_integral($1,60,'cartao_credito_parcelado',$2,3)", venda.id, plano.id);
+    await confirmar();
+    await assert.rejects(confirmar(), /já recebida/);
+    const repasses = await parcelas();
+    assert.equal(repasses.length, 3);
+    for (const parcela of repasses)
+      assert.deepEqual(
+        [+parcela.valor_bruto, +parcela.valor_taxa, +parcela.valor_liquido],
+        [20, 0.6, 19.4],
+      );
   });
 });

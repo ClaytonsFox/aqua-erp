@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import { pendenciasFiscais } from "./pendencias";
 import { createClient } from "@/lib/supabase/client";
 
 const abas = {
@@ -163,6 +164,19 @@ function Cadastro({
   tabela: Tabela;
   atualizar: () => void;
 }) {
+  const [produto, escolher] = useState("");
+  const [dia, definirDia] = useState(() =>
+    new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(new Date()),
+  );
+  const [termo, pesquisar] = useState("");
+  const [pagina, paginar] = useState(0);
+  const pendencias =
+    tabela === "fiscal_classificacoes" && dia
+      ? pendenciasFiscais(dados.produtos, dados.fiscal_classificacoes, dia)
+      : [];
+  const filtradas = pendencias.filter(({ produto: p }) =>
+    [p.codigo, p.nome].join(" ").toLowerCase().includes(termo.trim().toLowerCase()),
+  );
   const [edicao, editar] = useState<Linha>();
   const [erro, avisar] = useState("");
   const [ocupado, bloquear] = useState(false);
@@ -226,7 +240,100 @@ function Cadastro({
   return (
     <div className="space-y-5">
       {regras && <Consulta dados={dados} />}
-      <form key={edicao?.id ?? "nova"} onSubmit={salvar} className="rounded-xl border bg-white p-5">
+      {tabela === "fiscal_classificacoes" && (
+        <section
+          className="rounded-xl border border-slate-200 bg-white p-5"
+          aria-label="Pendências fiscais"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-semibold">Produtos sem classificação validada</h3>
+            {dia && (
+              <span className="rounded-full bg-amber-50 px-3 py-1 text-sm text-amber-900">
+                {pendencias.length} de {dados.produtos.length} produtos
+              </span>
+            )}
+          </div>
+          <div className="my-3 grid gap-3 text-sm sm:grid-cols-2">
+            <label>
+              Data de referência
+              <input
+                className="input"
+                type="date"
+                value={dia}
+                onChange={(e) => {
+                  definirDia(e.target.value);
+                  paginar(0);
+                }}
+              />
+            </label>
+            <label>
+              Buscar por código ou nome
+              <input
+                className="input"
+                value={termo}
+                onChange={(e) => {
+                  pesquisar(e.target.value);
+                  paginar(0);
+                }}
+              />
+            </label>
+          </div>
+          {!dia ? (
+            <p>Selecione uma data.</p>
+          ) : !filtradas.length ? (
+            <p>
+              {pendencias.length ? "Nenhum produto corresponde à busca." : "Sem pendências nesta data."}
+            </p>
+          ) : (
+            <ul className="divide-y divide-slate-200">
+              {filtradas.slice(pagina * 8, pagina * 8 + 8).map(({ produto: p, motivo, rascunho }) => (
+                <li key={p.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
+                  <div className="min-w-0 flex-1 basis-48 break-words">
+                    <span className="mr-2 text-slate-500">{p.codigo}</span>
+                    {p.nome}
+                  </div>
+                  <span className="text-slate-600">{motivo}</span>
+                  <button
+                    disabled={ocupado}
+                    className="btn"
+                    onClick={() => {
+                      escolher(p.id);
+                      editar(rascunho);
+                      avisar("");
+                      requestAnimationFrame(() =>
+                        document.getElementById("cadastro-fiscal")?.scrollIntoView(),
+                      );
+                    }}
+                  >
+                    {rascunho ? "Revisar" : "Classificar"}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {filtradas.length > 8 && (
+            <div className="flex items-center justify-end gap-3 text-sm">
+              <button className="btn" disabled={!pagina} onClick={() => paginar(pagina - 1)}>
+                Anterior
+              </button>
+              {pagina + 1} / {Math.ceil(filtradas.length / 8)}
+              <button
+                className="btn"
+                disabled={(pagina + 1) * 8 >= filtradas.length}
+                onClick={() => paginar(pagina + 1)}
+              >
+                Próxima
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+      <form
+        id="cadastro-fiscal"
+        key={edicao?.id ?? "nova" + produto}
+        onSubmit={salvar}
+        className="rounded-xl border border-slate-200 bg-white p-5"
+      >
         <h3 className="font-semibold">
           {encerrar ? "Encerrar vigência" : edicao ? "Revisar pendência" : "Novo registro"} ·{" "}
           {abas[tabela]}
@@ -254,7 +361,7 @@ function Cadastro({
               const props = {
                 name: k,
                 required: !!obrigatorio || !!encerrar,
-                defaultValue: edicao?.[k] ?? "",
+                defaultValue: edicao?.[k] ?? (k === "produto_id" ? produto : ""),
                 className: "input w-full",
               };
               return (
@@ -303,6 +410,7 @@ function Cadastro({
               className="btn"
               onClick={() => {
                 editar(undefined);
+                escolher("");
                 avisar("");
               }}
             >
@@ -317,7 +425,7 @@ function Cadastro({
       </label>
       {!registros.length && <p>Nenhum registro encontrado.</p>}
       {registros.map((l) => (
-        <details key={l.id} className="rounded-xl border bg-white p-4 text-sm">
+        <details key={l.id} className="rounded-xl border border-slate-200 bg-white p-4 text-sm">
           <summary className="cursor-pointer font-semibold">
             {resumo(l, dados)} · {l.id.slice(0, 8)}
           </summary>
@@ -342,7 +450,7 @@ function Cadastro({
               onClick={() => {
                 editar(l);
                 avisar("");
-                window.scrollTo(0, 0);
+                document.getElementById("cadastro-fiscal")?.scrollIntoView();
               }}
             >
               {l.estado === "pendente" ? "Revisar pendência" : "Encerrar vigência"}
@@ -360,7 +468,7 @@ function Historico({ id, tabela }: { id: string; tabela: Tabela }) {
   async function consultar() {
     const { data, error } = await createClient()
       .from("fiscal_auditoria")
-      .select("instante,autor,atual")
+      .select("instante,autor,anterior,atual")
       .eq("versao", id)
       .eq("tabela", tabela)
       .order("sequencia", { ascending: false })
@@ -374,7 +482,18 @@ function Historico({ id, tabela }: { id: string; tabela: Tabela }) {
               " · " +
               l.autor +
               " · " +
-              JSON.stringify(l.atual),
+              (l.anterior ? "Alteração" : "Cadastro") +
+              " · " +
+              [...campos[tabela], ["estado", "Situação"]]
+                .filter(([k]) => (l.anterior ? l.anterior[k!] !== l.atual[k!] : l.atual[k!] != null))
+                .map(
+                  ([k, label]) =>
+                    label +
+                    ": " +
+                    (l.anterior ? (l.anterior[k!] ?? "—") + " → " : "") +
+                    (l.atual[k!] ?? "—"),
+                )
+                .join(" · "),
           ),
     );
   }
@@ -384,7 +503,7 @@ function Historico({ id, tabela }: { id: string; tabela: Tabela }) {
         Últimos 20 registros de auditoria
       </button>
       {linhas.map((l, i) => (
-        <p key={i} className="mt-2 break-all text-xs">
+        <p key={i} className="mt-2 rounded-lg bg-slate-50 p-3 break-words text-sm">
           {l}
         </p>
       ))}
@@ -438,7 +557,7 @@ function Consulta({ dados }: { dados: Dados }) {
     }
   }
   return (
-    <details className="rounded-xl border bg-white p-4">
+    <details className="rounded-xl border border-slate-200 bg-white p-4">
       <summary className="cursor-pointer font-semibold">Consultar vigência por operação</summary>
       <form onSubmit={consultar} onChange={() => informar("")}>
         <fieldset disabled={consultando} className="my-3 grid gap-3 md:grid-cols-2">

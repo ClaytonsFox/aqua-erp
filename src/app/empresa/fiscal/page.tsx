@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { Sidebar } from "@/components/sidebar";
 import { lerEmpresa } from "@/lib/empresa";
@@ -8,6 +9,7 @@ import { ConfiguracaoFiscal } from "./configuracao";
 export const instant = false;
 
 export default async function FiscalPage() {
+  await connection();
   const supabase = await createClient();
   const {
     data: { user },
@@ -25,7 +27,9 @@ export default async function FiscalPage() {
   const { data: company, error } = await lerEmpresa(supabase);
   return (
     <div className="flex min-h-screen">
-      <Sidebar perfil="administrador" />
+      <div className="hidden bg-[#073b34] lg:block">
+        <Sidebar perfil="administrador" />
+      </div>
       <main className="min-w-0 flex-1 p-6 lg:p-10">
         <Link className="text-sm text-blue-700" href="/empresa">
           ← Minha empresa
