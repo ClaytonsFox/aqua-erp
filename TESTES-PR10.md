@@ -14,3 +14,4 @@ Para reproduzir a etapa positiva, usar o cenário sintético HML33 com permissõ
 
 ## RLS por perfil
 Execute node --test scripts/rls-local.mjs com as dependências do projeto e FISCAL_LAB_PASSWORD do cluster descartável local de fiscal-postgres.mjs. A suíte verifica RLS ativa, usa authenticated com seis identidades fictícias e concede apenas uso do esquema e leitura de colunas de identificação/tipo em transação revertida. 7/7 passaram. O administrador da aplicação continua sujeito aos privilégios SQL. O ensaio não concede acesso permanente nem certifica todas as consultas das telas.
+Complemento 4.3 — Contas e adquirentes fictícios garantem controles positivos para administrador e financeiro. Os seis perfis recebem 42501 ao tentar consultar valor_original ou executar UPDATE sem linhas. Sete testes passaram, sem integrar esta branch à fiscal.

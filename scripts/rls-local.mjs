@@ -22,6 +22,7 @@ update usuarios set nivel_acesso='operador',status='ativo',areas_acesso='{}' whe
 insert into private.pre_venda_participantes select id from usuarios where email in ('3@example.invalid','6@example.invalid');`)
 await piracemaFicticia(db)
 await db.exec("insert into clientes_fornecedores(tipo,nome_razao_social) values('cliente','Somente cliente fictício')")
+await db.exec("insert into contas_financeiras(nome,tipo) values('Conta fictícia',(enum_range(null::tipo_conta_financeira))[1]); insert into adquirentes_cartoes(nome) values('Adquirente fictício')")
 const users=await q("select id,status from usuarios order by email")
 assert.notEqual(users[5].status,'ativo')
 const before=await q(`select relname,relrowsecurity,has_table_privilege('authenticated',oid,'SELECT') leitura
@@ -47,7 +48,12 @@ assert.equal(r.papel,'authenticated');assert.ok(r.rls)
 assert.equal(r.titulos>0,i<2);assert.equal(r.clientes>0,[0,1,3].includes(i))
 assert.equal(r.parceiros>0,i<4);assert.equal(r.piloto,i===2)
 assert.equal(r.admin,i===0);assert.ok(!r.escrita&&!r.valor)
-if(i>=2){assert.equal(r.contas,0);assert.equal(r.adquirentes,0)}
+assert.equal(r.contas>0,i<2);assert.equal(r.adquirentes>0,i<2)
+await db.exec('savepoint negar')
+await assert.rejects(q("select valor_original from financeiro"),e=>e.code==='42501')
+await db.exec("rollback to negar")
+await assert.rejects(q("update financeiro set id=id where false"),e=>e.code==='42501')
+await db.exec("rollback to negar")
 await db.exec('reset role')
 })
 }
