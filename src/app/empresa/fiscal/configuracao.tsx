@@ -193,7 +193,7 @@ export function ConfiguracaoFiscal({ empresa }: { empresa: string }) {
     <>
       <h2 className="font-bold">{empresa}</h2>
       {dados && <Bases />}
-      {dados && <Motor tributos={dados.fiscal_tributos} />}
+      {dados && <Motor />}
       {dados && <Prontidao />}
       {dados && <Procedencia produtos={dados.produtos} />}
       <nav className="my-4 flex flex-wrap gap-2" aria-label="Cadastros fiscais">

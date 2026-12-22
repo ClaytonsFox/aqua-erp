@@ -2,6 +2,10 @@
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 type Config = {
+  metodo: string;
+  arredondamento: string;
+  recuperacao: string;
+  credito: string | null;
   tributo: string;
   codigo: string;
   componentes: Record<string, string>;
@@ -165,11 +169,17 @@ export function Bases() {
   const modelo = painel?.modelos.find((x) => x.id === id);
   const rev = painel?.pareceres.find((x) => x.modelo === id);
   const capturas = painel?.capturas ?? [];
-  const itens = capturas.filter(
-    (c) =>
-      modelo &&
-      Object.entries(modelo.contexto).every(([k, v]) => c.parametros[k] === v) &&
-      modelo.tributos[0].tributo === c.parametros.tributo_id,
+  const [avancado, alterar] = useState(false);
+  const catalogo = new Map(capturas.map((c) => [c.parametros.tributo_id, c.tributo]));
+  for (const t of modelo?.tributos ?? []) catalogo.set(t.tributo, t.codigo);
+  const campos = Object.keys(
+    modelo?.tributos[0].componentes ?? {
+      mercadoria: "",
+      desconto: "",
+      frete: "",
+      seguro: "",
+      despesas: "",
+    },
   );
   const a = capturas.find((x) => x.id === ancora);
   async function executar(nome?: string, args?: Record<string, unknown>) {
@@ -181,7 +191,7 @@ export function Bases() {
       if (nome) {
         const { data, error } = await db.rpc(nome, args);
         if (error) throw error;
-        if (nome === "simular_bases") ver(data);
+
         if (nome === "modelo_base") selecionar(data);
       }
       const { data, error } = await db.rpc("painel_bases");
@@ -253,7 +263,7 @@ export function Bases() {
             ))}
           </select>
           <details key={"cfg" + id}>
-            <summary className="font-semibold">Novo modelo ou versão · Editor avançado</summary>
+            <summary className="font-semibold">Configurar tributos e componentes</summary>
             <form
               className="grid gap-2"
               onSubmit={(e) => {
@@ -266,7 +276,21 @@ export function Bases() {
                     p_fim: f.get("fim"),
                     p_motivo: f.get("motivo"),
                     p_anterior: f.get("anterior") ? id : null,
-                    p_tributos: JSON.parse(String(f.get("cfg"))),
+                    p_tributos: avancado
+                      ? JSON.parse(String(f.get("cfg")))
+                      : f.getAll("tributo").map((tributo) => {
+                          const ler = (k: string) => String(f.get(tributo + "." + k) ?? "").trim();
+                          return {
+                            tributo,
+                            metodo: ler("metodo"),
+                            arredondamento: ler("arredondamento"),
+                            recuperacao: ler("recuperacao"),
+                            credito: ler("credito").replace(",", ".") || null,
+                            condicao: ler("condicao"),
+                            beneficio: ler("beneficio"),
+                            componentes: Object.fromEntries(campos.map((k) => [k, ler("comp." + k)])),
+                          };
+                        }),
                   });
                 } catch {
                   avisar("Confira a sintaxe JSON dos tributos.");
@@ -306,31 +330,135 @@ export function Bases() {
                 Fim
                 <input required className="input" type="date" name="fim" defaultValue={modelo?.fim} />
               </label>
-              <p>
-                Inclua um objeto por tributo esperado. Para cada componente use +, - ou excluir. Adicione
-                outros componentes em todos os objetos. Métodos DIRETO, REDUCAO, DIFERIMENTO ou AMBOS.
-                Arredondamento MEIO_PAR, MEIO_ACIMA ou TRUNCAR. Recuperação PENDENTE, NAO_RECUPERAVEL ou
-                POTENCIAL. Somente POTENCIAL admite percentual de crédito em texto sobre o simulado
-                arredondado.
-              </p>
-              <details>
-                <summary>Identificadores dos tributos capturados</summary>
-                {Array.from(new Map(capturas.map((c) => [c.parametros.tributo_id, c.tributo]))).map(
-                  ([k, v]) => (
-                    <p key={k}>
-                      {v} · {k}
-                    </p>
-                  ),
-                )}
-              </details>
-              <textarea
-                key={ancora}
-                className="input min-h-64 font-mono text-xs"
-                aria-label="Tributos e componentes"
-                name="cfg"
-                required
-                defaultValue={JSON.stringify(modelo?.tributos ?? exemplo, null, 2)}
-              />
+              <label>
+                <input type="checkbox" checked={avancado} onChange={(e) => alterar(e.target.checked)} />{" "}
+                Usar editor avançado JSON
+              </label>
+              {avancado ? (
+                <>
+                  <p>
+                    Inclua um objeto por tributo esperado. Para cada componente use +, - ou excluir.
+                    Adicione outros componentes em todos os objetos. Métodos DIRETO, REDUCAO, DIFERIMENTO
+                    ou AMBOS. Arredondamento MEIO_PAR, MEIO_ACIMA ou TRUNCAR. Recuperação PENDENTE,
+                    NAO_RECUPERAVEL ou POTENCIAL. Somente POTENCIAL admite percentual de crédito em texto
+                    sobre o simulado arredondado.
+                  </p>
+                  <details>
+                    <summary>Identificadores dos tributos capturados</summary>
+                    {Array.from(new Map(capturas.map((c) => [c.parametros.tributo_id, c.tributo]))).map(
+                      ([k, v]) => (
+                        <p key={k}>
+                          {v} · {k}
+                        </p>
+                      ),
+                    )}
+                  </details>
+                  <textarea
+                    key={ancora}
+                    className="input min-h-64 font-mono text-xs"
+                    aria-label="Tributos e componentes"
+                    name="cfg"
+                    required
+                    defaultValue={JSON.stringify(modelo?.tributos ?? exemplo, null, 2)}
+                  />
+                </>
+              ) : (
+                <div className="grid gap-3" key={ancora}>
+                  <p>
+                    Marque os tributos esperados. Preencha todos os critérios de cada tributo
+                    selecionado. Para componentes ausentes na operação, a inclusão bloqueia a simulação.
+                  </p>
+                  {Array.from(catalogo).map(([key, codigo]) => {
+                    const t = modelo?.tributos.find((x) => x.tributo === key);
+                    const campo = (
+                      nome: string,
+                      label: string,
+                      v: string | undefined,
+                      opcoes: Record<string, string>,
+                    ) => (
+                      <label key={nome}>
+                        {label}
+                        <select name={key + "." + nome} className="input" defaultValue={v ?? ""}>
+                          <option value="">Selecionar</option>
+                          {Object.entries(opcoes).map(([k, x]) => (
+                            <option key={k} value={k}>
+                              {x}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    );
+                    return (
+                      <details
+                        className="rounded-lg border bg-white p-3"
+                        key={key}
+                        open={!!t || key === a?.parametros.tributo_id}
+                      >
+                        <summary>{codigo}</summary>
+                        <label>
+                          <input type="checkbox" name="tributo" value={key} defaultChecked={!!t} />{" "}
+                          Incluir {codigo} na cobertura
+                        </label>
+                        <div className="grid gap-2 md:grid-cols-3">
+                          {campo("metodo", "Método", t?.metodo, {
+                            DIRETO: "Direto",
+                            REDUCAO: "Redução",
+                            DIFERIMENTO: "Diferimento",
+                            AMBOS: "Redução e diferimento",
+                          })}
+                          {campo("arredondamento", "Arredondamento", t?.arredondamento, {
+                            MEIO_ACIMA: "Empate para cima",
+                            MEIO_PAR: "Empate para o par",
+                            TRUNCAR: "Truncar",
+                          })}
+                          {campo("recuperacao", "Recuperação", t?.recuperacao, {
+                            PENDENTE: "Pendente",
+                            POTENCIAL: "Potencial",
+                            NAO_RECUPERAVEL: "Não recuperável",
+                          })}
+                          <label>
+                            Crédito potencial (%)
+                            <input
+                              className="input"
+                              name={key + ".credito"}
+                              defaultValue={t?.credito ?? ""}
+                            />
+                          </label>
+                          <label>
+                            Condição
+                            <input
+                              className="input"
+                              name={key + ".condicao"}
+                              defaultValue={
+                                t?.condicao ??
+                                (key === a?.parametros.tributo_id ? a.parametros.condicao : "")
+                              }
+                            />
+                          </label>
+                          <label>
+                            Benefício
+                            <input
+                              className="input"
+                              name={key + ".beneficio"}
+                              defaultValue={
+                                t?.beneficio ??
+                                (key === a?.parametros.tributo_id ? a.parametros.beneficio : "")
+                              }
+                            />
+                          </label>
+                          {campos.map((k) =>
+                            campo("comp." + k, k, t?.componentes[k], {
+                              "+": "Somar",
+                              "-": "Subtrair",
+                              excluir: "Excluir",
+                            }),
+                          )}
+                        </div>
+                      </details>
+                    );
+                  })}
+                </div>
+              )}
               {modelo && (
                 <label>
                   <input type="checkbox" name="anterior" /> Substituir modelo selecionado na mesma
@@ -378,57 +506,10 @@ export function Bases() {
                   <button className={botao}>Registrar parecer do modelo</button>
                 </form>
               </details>
-              <form
-                className="grid gap-3"
-                onChange={() => ver(undefined)}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const f = new FormData(e.currentTarget);
-                  const ler = (k: string) =>
-                    String(f.get(k) ?? "")
-                      .trim()
-                      .replace(",", ".");
-                  void executar("simular_bases", {
-                    p_modelo: id,
-                    p_itens: Object.fromEntries(
-                      itens.filter((c) => ler(c.id)).map((c) => [c.id, ler(c.id)]),
-                    ),
-                    p_valores: Object.fromEntries(
-                      Object.keys(modelo.tributos[0].componentes).map((k) => [k, ler("v_" + k)]),
-                    ),
-                  });
-                }}
-              >
-                <p>
-                  Informe o peso proporcional dos itens selecionados. Deixe os demais em branco. Use uma
-                  única venda completa ou um conjunto de hipóteses da mesma data. Dentro do item o rateio
-                  segue a quantidade das frações.
-                </p>
-                {itens.map((c) => (
-                  <label key={c.id} className="flex items-center justify-between gap-2">
-                    {rotulo(c)}
-                    <input
-                      name={c.id}
-                      className="input max-w-28"
-                      inputMode="decimal"
-                      placeholder="Peso"
-                    />
-                  </label>
-                ))}
-                <p>
-                  Totais fictícios em reais · Informe inclusive valores zero. Cada tributo aplica os
-                  sinais definidos no modelo.
-                </p>
-                <div className="grid gap-2 sm:grid-cols-3">
-                  {Object.keys(modelo.tributos[0].componentes).map((k) => (
-                    <label key={k}>
-                      {k}
-                      <input required className="input" inputMode="decimal" name={"v_" + k} />
-                    </label>
-                  ))}
-                </div>
-                <button className={botao}>Simular composição</button>
-              </form>
+              <p>
+                Simule diretamente em Compras ou Vendas. As memórias anteriores permanecem disponíveis
+                para consulta.
+              </p>
             </div>
           )}
           <select
