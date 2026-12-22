@@ -1,0 +1,24 @@
+amostra 0
+amostra 100
+amostra 200
+amostra 300
+amostra 400
+amostra 500
+amostra 600
+amostra 700
+amostra 800
+amostra 900
+simulações
+base validada 1000 2026-12-23
+RPC ms 30 2140
+RPC ms 24 2140
+RPC ms 22 2140
+RPC ms 17 2140
+Controle [ 150, 136, 118, 124 ] mediana 124
+true { valor: '40000.00', quantidade: 1000 }
+RPC ms 12430 2882
+RPC ms 11876 2882
+RPC ms 11397 2882
+RPC ms 11711 2882
+Detalhada [ 12548, 11998, 11477, 11796 ] mediana 11796
+RPC ms 11358 3866
