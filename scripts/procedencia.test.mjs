@@ -234,7 +234,7 @@ test("Procedência 2.1 — dados fictícios", async (t) => {
   });
   const revise = (l, t, r, m = "Conferência documental", v = l.revisoes.at(-1)?.id ?? 0) =>
     q(
-      "select revisar_lote_comercial($1,$2,$3,$4,$5,$6)",
+      "select revisar_lote_comercial($1,$2,$3,$4,$5,$6,true)",
       l.id,
       v,
       t,
@@ -270,6 +270,10 @@ test("Procedência 2.1 — dados fictícios", async (t) => {
     await assert.rejects(revise(old, "propria", "OP-01", ""), /Justificativa/);
     await assert.rejects(revise(compra, "propria", "OP-01"), /parceiro/);
     await revise(compra, "terceiros", "NF-POSTERIOR");
+    await assert.rejects(
+      q("select revisar_lote_comercial($1,0,'propria','OP-01',null,'Saldo misto')", old.id),
+      /misto/,
+    );
     await revise(old, "propria", "OP-01");
     const l = (await read()).lotes[0];
     assert.equal(l.producao.registro, "OP-01");
@@ -470,5 +474,43 @@ test("Procedência 2.1 — dados fictícios", async (t) => {
     assert.equal(r.saidas[0].coberta, 2);
     await allocate(r.saidas[0].movimento, [r.lotes[0].id, 2]);
     assert.equal((await read(p.id)).lotes[0].nao_alocada, 3);
+  });
+  await t.test("finalidade por fração, revisão e estorno preservam histórico sem impacto", async () => {
+    await move("entrada", 2, "Amostra");
+    const l = (await read()).lotes.at(-1);
+    await sell();
+    const s = (await read()).saidas.at(-1);
+    await allocate(s.movimento, [l.id, 1], [buy.id, 1]);
+    const atual = (await read()).saidas.at(-1);
+    const a = atual.alocacoes.find((a) => a.lote === l.id);
+    const contexts = async () => (await q("select contextos_fiscais_produto($1) r", product.id))[0].r;
+    const purpose = (v) =>
+      q(
+        "select finalidade_fiscal($1,$2,'Teste de saída','Documento fictício',$3,$4)",
+        s.movimento,
+        l.id,
+        a.instante,
+        v,
+      );
+    const before = await controls();
+    await login(operator);
+    await assert.rejects(purpose(0), /restrito/);
+    await assert.rejects(contexts(), /restrito/);
+    await login(admin);
+    await purpose(0);
+    assert.equal((await contexts())[0].procedencia, "pendente");
+    assert.equal((await contexts())[0].vigente, true);
+    await revise(l, "propria", "Teste");
+    assert.equal((await contexts())[0].vigente, false);
+    await assert.rejects(purpose(0), /alterada/);
+    await purpose((await read()).lotes.at(-1).revisoes[0].id);
+    assert.equal((await contexts())[0].procedencia, "propria");
+    assert.deepEqual(await controls(), before);
+    await q("select cancelar_venda_integral($1,40,'Estorno de teste',false,null)", s.venda);
+    assert.equal(
+      (await contexts()).some((c) => c.vigente),
+      false,
+    );
+    await assert.rejects(purpose(0), /estornada/);
   });
 });
