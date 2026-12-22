@@ -6,7 +6,7 @@ import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist";
 const migration = "20270213_fiscal_fase1.sql";
 const sql = (file) => readFileSync(new URL("../supabase/" + file, import.meta.url), "utf8");
 
-export async function bancoFiscal(db) {
+export async function bancoFiscal(db, semDados = false) {
   if (!db.nativo)
     await db.exec(`
     create schema auth;
@@ -22,7 +22,7 @@ export async function bancoFiscal(db) {
     create function extensions.gen_random_uuid() returns uuid language sql as 'select pg_catalog.gen_random_uuid()';
   `);
   await aplicarBase(db);
-  await dadosFicticios(db);
+  if (!semDados) await dadosFicticios(db);
 }
 
 export async function aplicarBase(db) {
@@ -43,7 +43,7 @@ export async function aplicarBase(db) {
   }
 }
 
-async function dadosFicticios(db) {
+export async function dadosFicticios(db) {
   await db.exec(`
     set timezone='America/Sao_Paulo';
     grant usage on schema private to authenticated;
@@ -66,7 +66,7 @@ export async function verificarCompatibilidade(db) {
 export function instanciaFiscal() {
   return new PGlite({ extensions: { btree_gist, pgcrypto } });
 }
-export async function concluirMigracoes(db) {
+export async function concluirMigracoes(db, integrar = true) {
   await db.exec(sql("migrations/" + migration));
   await db.exec(sql("migrations/20270214_procedencia_comercial.sql"));
   await db.exec(sql("migrations/20270215_revisoes_procedencia.sql"));
@@ -74,4 +74,9 @@ export async function concluirMigracoes(db) {
   await db.exec(sql("migrations/20270217_grupos_fiscais.sql"));
   await db.exec(sql("migrations/20270218_matriz_documental.sql"));
   await db.exec(sql("migrations/create_dashboard_preferences.sql"));
+  if (integrar) await integrarFiscal(db);
+}
+
+export async function integrarFiscal(db) {
+  await db.exec(sql("migrations/20270219_homologacao_integrada.sql"));
 }
