@@ -1,0 +1,21 @@
+▶ 5.2 • Piracema fictícia
+  ✔ ração, fornecedor normalizado, XML aninhado, conversões e memória (41.2209ms)
+  ✔ concorrência em duas sessões e aprovação administrativa (243.4906ms)
+  ✔ duplicado, serialização em quarentena e revisão sem liberar (2236.2963ms)
+  ✔ Alevinos para revenda (40.9017ms)
+  ✔ Filé congelado (38.7356ms)
+  ✔ Equipamentos (34.8508ms)
+  ✔ destinatário incorreto, pendências, crédito e centavos (2303.9504ms)
+  ✔ propagação da quarentena e invalidação cadastral (43.5717ms)
+  ✔ CPF e CNPJ, embalagens, centenas e sacos (16.9822ms)
+  ✔ pagamentos, tributos e simulação sem decisão (22.5779ms)
+  ✔ perfis e invariantes (18.6489ms)
+✔ 5.2 • Piracema fictícia (11518.5147ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 11927.7063

@@ -1,4 +1,5 @@
 "use client";
+import { Conciliacao } from "./conciliacao";
 import { useEffect, useState } from "react";
 import { FileText, UploadCloud, Search, ShieldCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -259,6 +260,7 @@ export function Central() {
               </p>
             ))}
           </div>
+          <Conciliacao key={det.hash} hash={det.hash} />
           <h3 className="font-bold">Itens · {a.itens.length}</h3>
           {a.itens.map((x, i) => (
             <div key={i} className="border-t border-slate-200 py-2">
