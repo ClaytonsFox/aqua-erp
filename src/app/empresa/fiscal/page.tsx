@@ -35,6 +35,12 @@ export default async function FiscalPage() {
           ← Minha empresa
         </Link>
         <h1 className="mt-3 text-3xl font-bold">Xicotti Fiscal 1.0</h1>
+        <Link
+          href="/empresa/fiscal/intelligence"
+          className="mt-3 inline-block rounded-xl bg-teal-900 px-4 py-3 font-semibold text-white"
+        >
+          XICOTTI Intelligence →
+        </Link>
         <p className="my-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-950">
           Revisão documental. Sem cálculo de impostos, emissão ou impacto financeiro. Campos
           desconhecidos ficam pendentes. Valide as informações com o contador.
