@@ -1,10 +1,14 @@
 // Exclusivo das bases descartáveis. Não exporta conexão nem lê configurações do aplicativo.
-export async function piracemaFicticia(db) {
+export async function piracemaFicticia(db, comercial = false) {
   const q = async (sql, ...args) => (await db.query(sql, args)).rows;
   const one = async (...args) => (await q(...args))[0];
   const guard = await one(`select current_database() nome,
  not exists(select from auth.users where email is null or email not like '%@example.invalid') seguro`);
-  if (!guard.seguro || (db.nativo && !/^(fiscal_teste_[0-9a-f]{32}|fiscal_ui24|fiscal_ui31|fiscal_ui32)$/.test(guard.nome)))
+  if (
+    !guard.seguro ||
+    (db.nativo &&
+      !/^(fiscal_teste_[0-9a-f]{32}|fiscal_ui24|fiscal_ui31|fiscal_ui32|fiscal_ui33)$/.test(guard.nome))
+  )
     throw Error("Base fictícia não reconhecida");
   const admin = await one("select id from usuarios where email='1@example.invalid'");
   await q("select set_config('request.jwt.claim.sub',$1,false)", admin.id);
@@ -66,8 +70,18 @@ export async function piracemaFicticia(db) {
   for (const [nome, origens] of tipos) {
     const produto = await one(
       "insert into produtos(nome,categoria,unidade_medida,preco_venda,estoque_atual) values ($1,$2,'unidade',20,$3) returning id",
-      nome + " · HML24",
-      nome.startsWith("Ração") ? "racao" : "peixe_vivo_engorda",
+      nome +
+        (comercial
+          ? ({ Tilápia: " · Alevino", Lambari: " · Juvenil", Pacu: " · Adulto" }[nome] ?? "") +
+            " · HML33"
+          : " · HML24"),
+      comercial && nome === "Tilápia"
+        ? "alevinos"
+        : comercial && (nome.startsWith("Filé") || nome.startsWith("Peixe congelado"))
+          ? "peixaria"
+          : nome.startsWith("Ração")
+            ? "racao"
+            : "peixe_vivo_engorda",
       origens === "?" ? 3 : 0,
     );
     if (!nome.startsWith("Cadastro")) {

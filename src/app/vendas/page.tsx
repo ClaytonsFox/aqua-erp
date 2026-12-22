@@ -1,3 +1,5 @@
+import { connection } from "next/server";
+import { Comercial } from "@/app/empresa/fiscal/comercial";
 import { redirect } from "next/navigation";
 import { podeAcessar } from "@/lib/acesso";
 import { createClient } from "@/lib/supabase/server";
@@ -8,6 +10,7 @@ import { Vendas } from "./vendas";
 export const instant = false;
 
 export default async function VendasPage() {
+  await connection();
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
@@ -27,5 +30,7 @@ export default async function VendasPage() {
     ? await supabase.rpc("pagamentos_cartao_das_vendas",{p_vendas:idsCartao}) : { data:[] };
   const { data: acquirers, error: acquirerError } = await supabase.rpc("adquirentes_para_venda");
   const { data: company } = await lerEmpresa(supabase);
-  return <div className="flex min-h-screen"><Sidebar perfil={profile}/><main className="min-w-0 flex-1 p-6 lg:p-10"><Vendas clients={clients ?? []} products={products ?? []} productsError={productsError?.message} podeAjustarPreco={podeAcessar(profile, "administracao")} initialSales={sales ?? []} pagosCartao={pagosCartao ?? []} acquirers={acquirers ?? []} acquirerError={acquirerError?.message} company={cabecalhoEmpresa(company)}/></main></div>;
+  return <div className="flex min-h-screen"><Sidebar perfil={profile}/><main className="min-w-0 flex-1 p-6 lg:p-10">
+      {profile.nivel_acesso === "administrador" && <Comercial tipo="VENDA" />}
+      <Vendas clients={clients ?? []} products={products ?? []} productsError={productsError?.message} podeAjustarPreco={podeAcessar(profile, "administracao")} initialSales={sales ?? []} pagosCartao={pagosCartao ?? []} acquirers={acquirers ?? []} acquirerError={acquirerError?.message} company={cabecalhoEmpresa(company)}/></main></div>;
 }

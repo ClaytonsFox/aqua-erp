@@ -1,3 +1,5 @@
+import { connection } from "next/server";
+import { Comercial } from "@/app/empresa/fiscal/comercial";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Sidebar } from "@/components/sidebar";
@@ -10,6 +12,7 @@ import { LancarEstoque } from "../estoque/produtos-estoque";
 export const instant = false;
 
 export default async function Compras({searchParams}:{searchParams:Promise<FiltrosCompra & {produto?:string}>}) {
+  await connection();
   const db = await createClient();
   const { data: { user } } = await db.auth.getUser();
   if (!user) redirect("/login");
@@ -25,6 +28,7 @@ export default async function Compras({searchParams}:{searchParams:Promise<Filtr
   return <div className="flex min-h-screen">
     <Sidebar perfil={perfil}/>
     <main className="min-w-0 flex-1 p-6 lg:p-10">
+      {perfil.nivel_acesso === "administrador" && <Comercial tipo="COMPRA" />}
       <h1 className="text-3xl font-bold">Compras</h1>
       <p className="mt-2 text-slate-600">Escolha se a operação deve gerar uma conta a pagar.</p>
       <div className="mt-7 grid max-w-5xl gap-5 lg:grid-cols-2">

@@ -82,3 +82,7 @@ export async function integrarFiscal(db) {
   await db.exec(sql("migrations/20270220_motor_simulado.sql"));
   await db.exec(sql("migrations/20270221_composicao.sql"));
 }
+
+export async function integrarComercial(db) {
+  await db.exec(sql("migrations/20270222_operacoes_simuladas.sql"));
+}
