@@ -41,6 +41,12 @@ export default async function FiscalPage() {
         >
           XICOTTI Intelligence →
         </Link>
+        <Link
+          href="/empresa/fiscal/xml"
+          className="mt-3 inline-block rounded-xl border border-teal-900 px-4 py-3 font-semibold text-teal-900"
+        >
+          XML de compras →
+        </Link>
         <p className="my-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-950">
           Revisão documental. Sem cálculo de impostos, emissão ou impacto financeiro. Campos
           desconhecidos ficam pendentes. Valide as informações com o contador.
