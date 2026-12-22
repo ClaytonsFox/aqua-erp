@@ -71,3 +71,9 @@ Ambiente local isolado, somente dados fictícios. PostgreSQL 17.12 em loopback c
 ## Decisão solicitada
 
 Albert deve revisar os complementos, a evidência de produção e a ordem de estornos. O proprietário deve confirmar o responsável pelas pendências e o procedimento para correções. Não houve merge, deploy, contato com banco produtivo ou contratação. Manter a entrega isolada até aprovação. Em caso de falha no laboratório, descartar a cópia e recriá-la a partir da base homologada. Não apagar trilhas ou saldos de uma instalação em uso.
+
+## Verificação adicional de concorrência e ajustes
+
+Na versão 4e3f499, duas transações REPEATABLE READ com saídas distintas consumiram as mesmas duas unidades. O teste esperou o PostgreSQL confirmar o bloqueio da segunda sessão. A migração 20270216 serializa as confirmações com uma escrita em tabela privada por produto. Agora uma única retificação persiste. READ COMMITTED recusa o excesso e REPEATABLE READ exige reinício da transação após conflito. Atualizar a consulta e revisar a disponibilidade antes de tentar novamente. A saída perdedora mantém sua versão e justificativas. Os controles do ERP ficaram iguais.
+
+O papel administrador de teste conseguiu atualizar diretamente o saldo no banco mesmo sem uma movimentação correspondente. Para ajustes futuros, o espelho documental registra o aumento como pendente e a redução como saída para conciliar. O ensaio de 0 para 5 e depois 3 deixou 3 sem alocação e não gerou movimentos físicos adicionais. Atualizações internas do gatilho de estoque não duplicam lançamentos. Não houve reconstrução de ajustes antigos. Suíte final desta rodada com 34/34 no PostgreSQL e 31/31 no PGlite.

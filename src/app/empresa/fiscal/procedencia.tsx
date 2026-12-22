@@ -11,6 +11,7 @@ const nomes = {
 type Evento = { autor: string | null; instante: string };
 type Revisao = Evento & { id: number; antes: unknown; depois: unknown; justificativa: string };
 type Lote = Evento & {
+  ajuste_direto: boolean;
   revisoes: Revisao[];
   retorno_pendente: boolean;
   venda_retorno: string | null;
@@ -170,8 +171,8 @@ export function Procedencia({
                     Lote {l.ordem} · {nomes[l.procedencia]}
                   </strong>
                   <p>
-                    {l.data ?? "Saldo inicial"} · {l.quantidade} de entrada · {l.nao_alocada} sem
-                    alocação
+                    {l.ajuste_direto ? "Ajuste direto" : (l.data ?? "Saldo inicial")} · {l.quantidade} de
+                    entrada · {l.nao_alocada} sem alocação
                   </p>
                   {(l.compra || l.fornecedor) && (
                     <p>

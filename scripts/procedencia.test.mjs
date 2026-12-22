@@ -398,4 +398,77 @@ test("Procedência 2.1 — dados fictícios", async (t) => {
       assert.deepEqual(await controls(), before);
     },
   );
+  if (db.nativo)
+    for (const isolamento of ["repeatable read", "read committed"])
+      await t.test("retificações simultâneas de saídas distintas · " + isolamento, async () => {
+        await move("entrada", 4, "Base de retificação");
+        const origem = (await read()).lotes.at(-1);
+        await move("entrada", 2, "Saldo disputado");
+        const alvo = (await read()).lotes.at(-1);
+        const saidas = [];
+        for (let i = 0; i < 2; i++) {
+          await sell();
+          const s = (await read()).saidas.at(-1);
+          await allocate(s.movimento, [origem.id, 2]);
+          saidas.push(s);
+        }
+        const antes = await controls();
+        const b = await db.sessao();
+        try {
+          await b.query("begin isolation level " + isolamento);
+          await b.query("set local role authenticated");
+          await b.query("select set_config('request.jwt.claim.sub',$1,true)", [admin.id]);
+          await db.exec("begin isolation level " + isolamento);
+          await change(saidas[0], [[alvo.id, 2]]);
+          const resultado = b
+            .query("select retificar_alocacao_comercial($1,0,$2,'Segunda revisão')", [
+              saidas[1].movimento,
+              JSON.stringify([{ lote: alvo.id, quantidade: 2 }]),
+            ])
+            .then(
+              () => null,
+              (e) => e,
+            );
+          let waiting = false;
+          for (let i = 0; i < 100 && !waiting; i++) {
+            waiting = (
+              await q("select pg_backend_pid()=any(pg_blocking_pids($1)) as ok", b.processID)
+            )[0].ok;
+            if (!waiting) await new Promise((r) => setTimeout(r, 10));
+          }
+          await db.exec("commit");
+          const erro = await resultado;
+          await b.query(erro ? "rollback" : "commit");
+          assert.ok(waiting);
+          assert.match(erro?.message ?? "dupla alocação", /serialize|insuficiente/);
+          const r = await read();
+          assert.equal(r.lotes.at(-1).nao_alocada, 0);
+          assert.deepEqual(
+            r.saidas.slice(-2).map((s) => s.revisoes.length),
+            [1, 0],
+          );
+          assert.equal(r.saidas.at(-1).alocacoes[0].lote, origem.id);
+          assert.deepEqual(await controls(), antes);
+        } finally {
+          await db.exec("rollback");
+          await b.end();
+        }
+      });
+  await t.test("ajuste direto autorizado de saldo não simula movimento do ERP", async () => {
+    const [p] = await q(
+      "insert into produtos(nome,categoria,unidade_medida,preco_venda) values ('Ajustável','racao','unidade',20) returning id",
+    );
+    for (const n of [5, 3])
+      assert.equal(
+        (await q("update produtos set estoque_atual=$2 where id=$1 returning id", p.id, n)).length,
+        1,
+      );
+    assert.equal((await q("select id from movimentacoes_estoque where produto_id=$1", p.id)).length, 0);
+    const r = await read(p.id);
+    assert.equal(r.lotes.length, 1);
+    assert.equal(r.lotes[0].procedencia, "pendente");
+    assert.equal(r.saidas[0].coberta, 2);
+    await allocate(r.saidas[0].movimento, [r.lotes[0].id, 2]);
+    assert.equal((await read(p.id)).lotes[0].nao_alocada, 3);
+  });
 });
