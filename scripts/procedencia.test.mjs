@@ -232,4 +232,170 @@ test("Procedência 2.1 — dados fictícios", async (t) => {
     assert.equal(l.procedencia, "pendente");
     await assert.rejects(own(l.id, "Falso"), /incompatível/);
   });
+  const revise = (l, t, r, m = "Conferência documental", v = l.revisoes.at(-1)?.id ?? 0) =>
+    q(
+      "select revisar_lote_comercial($1,$2,$3,$4,$5,$6)",
+      l.id,
+      v,
+      t,
+      r,
+      t === "terceiros" ? partner.id : null,
+      m,
+    );
+  const change = (s, items, m = "Correção de separação") =>
+    q(
+      "select retificar_alocacao_comercial($1,$2,$3,$4)",
+      s.movimento,
+      s.revisoes.at(-1)?.id ?? 0,
+      JSON.stringify(items.map(([lote, quantidade]) => ({ lote, quantidade }))),
+      m,
+    );
+  const controls = async () => {
+    await db.exec("reset role");
+    const result = await q(`select
+    (select jsonb_agg(to_jsonb(p) order by id) from produtos p) produtos,
+    (select jsonb_agg(to_jsonb(m) order by id) from movimentacoes_estoque m) movimentos,
+    (select jsonb_agg(to_jsonb(i) order by id) from itens_venda i) itens,
+    (select jsonb_agg(to_jsonb(f) order by id) from financeiro f) titulos,
+    (select jsonb_agg(to_jsonb(c) order by id) from private.compras_revenda c) compras,
+    (select jsonb_agg(to_jsonb(l) order by id) from lotes_operacionais_estoque l) operacionais,
+    dados_relatorios_vendas('mix',current_date,current_date,null,null,null,null,null)->'linhas' mix,
+    dados_dre_gerencial(current_date,current_date) dre`);
+    await login(admin);
+    return result;
+  };
+  await t.test("regulariza abertura e compra, retifica e preserva os controles do ERP", async () => {
+    const before = await controls();
+    const compra = (await read()).lotes.at(-1);
+    await assert.rejects(revise(old, "propria", "OP-01", ""), /Justificativa/);
+    await assert.rejects(revise(compra, "propria", "OP-01"), /parceiro/);
+    await revise(compra, "terceiros", "NF-POSTERIOR");
+    await revise(old, "propria", "OP-01");
+    const l = (await read()).lotes[0];
+    assert.equal(l.producao.registro, "OP-01");
+    await assert.rejects(revise(old, "terceiros", "NF-2"), /desatualizada/);
+    await revise(l, "terceiros", "NF-2");
+    const r = await read();
+    assert.equal(r.lotes[0].procedencia, "terceiros");
+    assert.equal(r.lotes[0].revisoes[1].antes.producao.registro, "OP-01");
+    assert.equal(r.lotes[0].revisoes[1].depois.documento, "NF-2");
+    assert.equal(r.lotes.at(-1).documento, "NF-POSTERIOR");
+    assert.equal(r.lotes.at(-1).procedencia, "terceiros");
+    assert.equal(r.lotes.at(-1).compra, compra.compra);
+    assert.deepEqual(await controls(), before);
+  });
+  await t.test("retificação atômica, trilha, permissões e saldo histórico", async () => {
+    const before = await controls();
+    const s = (await read()).saidas[2];
+    for (const user of [operator, inactive]) {
+      await login(user);
+      await assert.rejects(change(s, [[buy.id, 2]]), /restrito/);
+      await assert.rejects(revise(old, "propria", "OP-01"), /restrito/);
+    }
+    await login(admin);
+    await assert.rejects(q("delete from private.revisoes_comerciais"), /permission denied/);
+    await assert.rejects(change(s, [[buy.id, 2]], " "), /Justificativa/);
+    await assert.rejects(change(s, [[local.id, 2]]), /insuficiente/);
+    await assert.rejects(change((await read()).saidas[0], [[buy.id, 2]]), /ativa/);
+    assert.deepEqual((await read()).saidas[2], s);
+    await change(s, [[buy.id, 2]]);
+    const atual = (await read()).saidas[2];
+    assert.equal(atual.alocacoes[0].lote, buy.id);
+    assert.equal(atual.revisoes[0].antes.length, 2);
+    assert.equal(atual.revisoes[0].depois.length, 1);
+    assert.equal(atual.revisoes[0].autor, admin.id);
+    assert.ok(atual.revisoes[0].instante);
+    await assert.rejects(change(s, [[buy.id, 2]]), /desatualizada/);
+    await change(atual, [
+      [local.id, 1],
+      [old.id, 1],
+    ]);
+    assert.equal((await read()).saidas[2].revisoes.length, 2);
+    assert.deepEqual(await controls(), before);
+  });
+  const move = async (tipo, n, origem) => {
+    await db.exec("reset role");
+    await q(
+      "insert into movimentacoes_estoque(produto_id,tipo,quantidade,origem) values($1,$2,$3,$4)",
+      product.id,
+      tipo,
+      n,
+      origem,
+    );
+    await login(admin);
+  };
+  await t.test("retorno parcial manual explícito fica pendente e não libera a venda", async () => {
+    const r = await read();
+    await move("entrada", 0.5, "Devolução parcial de cliente");
+    const after = await read();
+    const l = after.lotes.at(-1);
+    assert.equal(l.retorno_pendente, true);
+    assert.equal(l.procedencia, "pendente");
+    assert.deepEqual(r.saidas, after.saidas);
+    await assert.rejects(own(l.id, "OP-1"), /incompatível/);
+    await assert.rejects(revise(l, "propria", "OP-1"), /Retorno/);
+  });
+  await t.test("ajuste neutro, entrada, saída manual, perdas, mortalidade e exclusão", async () => {
+    const r = await read();
+    const prior = await stock();
+    await move("ajuste", 1, "Ajuste");
+    assert.deepEqual(await stock(), prior);
+    assert.deepEqual(await read(), r);
+    await move("entrada", 4, "Inventário");
+    const lote = (await read()).lotes.at(-1);
+    assert.equal(lote.procedencia, "pendente");
+    await move("saida", 1, "Consumo");
+    for (const tipo of ["quebra_insumo", "mortalidade"]) {
+      await q(
+        "select registrar_perda_operacional(gen_random_uuid(),$1,null,'V01',$2,'Teste',now(),1,null,null)",
+        product.id,
+        tipo,
+      );
+    }
+    const before = await controls();
+    const saidas = (await read()).saidas.slice(-3);
+    assert.deepEqual(
+      saidas.map((s) => s.motivo),
+      [null, "quebra", "mortalidade"],
+    );
+    for (const s of saidas) await allocate(s.movimento, [lote.id, 1]);
+    assert.equal((await read()).lotes.at(-1).nao_alocada, 1);
+    assert.deepEqual(await controls(), before);
+    await db.exec("reset role");
+    await assert.rejects(
+      q("delete from movimentacoes_estoque where id=$1", lote.entrada),
+      /foreign key|exclu/i,
+    );
+    await assert.rejects(q("delete from produtos where id=$1", product.id), /foreign key|exclu/i);
+    const [unused] = await q(
+      "insert into produtos(nome,categoria,unidade_medida,preco_venda) values ('Sem uso','racao','unidade',20) returning id",
+    );
+    assert.equal((await q("delete from produtos where id=$1 returning id", unused.id)).length, 1);
+    await login(admin);
+  });
+  await t.test(
+    "retificação respeita o pico de ocupação antes e depois da devolução integral",
+    async () => {
+      await move("entrada", 3, "Estoque de teste");
+      const l = (await read()).lotes.at(-1);
+      await sell();
+      const first = (await read()).saidas.at(-1);
+      await allocate(first.movimento, [buy.id, 2]);
+      const returned = await sell();
+      await allocate((await read()).saidas.at(-1).movimento, [l.id, 2]);
+      await q("select cancelar_venda_integral($1,40,'Devolução integral fictícia',true,null)", returned);
+      await sell();
+      await allocate((await read()).saidas.at(-1).movimento, [l.id, 2]);
+      const before = await controls();
+      await assert.rejects(change(first, [[l.id, 2]]), /insuficiente/);
+      await change(first, [
+        [l.id, 1],
+        [buy.id, 1],
+      ]);
+      const r = await read();
+      assert.equal(r.lotes.at(-1).nao_alocada, 0);
+      assert.ok(r.saidas.at(-2).estorno);
+      assert.deepEqual(await controls(), before);
+    },
+  );
 });
