@@ -46,6 +46,7 @@ export async function postgresFiscal() {
     if (rows[0].count !== "0") throw new Error("A base modelo deve estar vazia.");
     return {
       nativo: true,
+      sessao: () => conectar(nome),
       close,
       query: c.query.bind(c),
       exec: (texto) => c.query(texto),
