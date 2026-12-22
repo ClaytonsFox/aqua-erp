@@ -1,0 +1,111 @@
+PostgreSQL 17.12
+✔ Boletos em 7, 15 e 21 dias com valores fixos e saldo automático (21.1279ms)
+✔ Mantém as datas mensais e distribui centavos sem perder o total (0.7528ms)
+✔ Valores fixos divergentes não são alterados silenciosamente (0.8084ms)
+✔ Rateio de aquisição fecha inclusive em frações de centavo (2.1351ms)
+▶ Fiscal 1.0 em PostgreSQL descartável
+  ✔ compatibilidade não altera a função após 20270110 (3.8217ms)
+  ✔ RLS para operador, administrador inativo e anônimo (17.0916ms)
+  ✔ limites inclusivos, intervalo inválido e versão anterior preservada (13.7796ms)
+  ✔ pendências, fonte obrigatória, contexto e histórico auditável (64.1355ms)
+  ✔ operador não aprova, não altera vigência e não forja auditoria (13.5864ms)
+  ✔ compra, custo histórico, estoque, títulos, DRE e cancelamento (113.1221ms)
+  ▶ cartão gera repasses somente na aprovação e não duplica parcelas
+    ✔ reaplicar com recebimento existente preserva todos os títulos e o relatório (35.092ms)
+  ✔ cartão gera repasses somente na aprovação e não duplica parcelas (84.8848ms)
+  ✔ 2.2 grupos, subgrupos e permissões (22.4642ms)
+  ✔ 2.2 lote atômico, vigência, validação separada e auditoria (70.6054ms)
+✔ Fiscal 1.0 em PostgreSQL descartável (7787.726ms)
+▶ Fase 2.3 · matriz documental fictícia
+  ✔ regime e classificação não confirmados, devolução e abertura pendentes (30.0934ms)
+  ✔ aprovação explícita, fonte, auditoria e segregação (51.4712ms)
+  ✔ rações distintas, vigência inclusiva e nenhuma alíquota implícita (29.7677ms)
+  ✔ UF, município, operações, condição e classificação individual (61.1529ms)
+  ✔ finalidade registrada não comprova abertura mista (72.9164ms)
+  ✔ venda mista, finalidade legada, conflito de escopo e cancelamento (134.1949ms)
+✔ Fase 2.3 · matriz documental fictícia (8125.5663ms)
+✔ O pico de falta de caixa permanece mesmo depois do repasse (8.7117ms)
+✔ Vencidos a pagar são imediatos e atrasos a receber exigem simulação (4.6159ms)
+✔ Prazos inclusivos na virada do ano e agenda além de 90 dias (2.0254ms)
+✔ pendências por data, sem duplicar versões e sem ocultar produtos sem cadastro (36.2588ms)
+▶ Procedência 2.1 — dados fictícios
+  ✔ abertura pendente e acesso restrito inclusive às trilhas (16.8273ms)
+  ✔ compra documentada e produção com entrada e lote operacional (11.3768ms)
+  ✔ rejeita excesso, fração inválida, negativo, duplicação, outro produto e soma parcial (62.7076ms)
+  ✔ venda mista preserva custo, saldo e autoria por item (11.8347ms)
+  ✔ estorno conserva histórico sem liberar saldo retroativamente (58.1626ms)
+  ✔ duas sessões e lotes distintos não conciliam a mesma saída (327.7316ms)
+  ✔ estoque insuficiente mantém a venda e não cria quantidade fictícia (31.7474ms)
+  ✔ compra sem documento permanece pendente e não vira produção (13.4513ms)
+  ✔ regulariza abertura e compra, retifica e preserva os controles do ERP (78.1ms)
+  ✔ retificação atômica, trilha, permissões e saldo histórico (78.1155ms)
+  ✔ retorno parcial manual explícito fica pendente e não libera a venda (16.461ms)
+  ✔ ajuste neutro, entrada, saída manual, perdas, mortalidade e exclusão (113.9772ms)
+  ✔ retificação respeita o pico de ocupação antes e depois da devolução integral (132.8864ms)
+  ✔ retificações simultâneas de saídas distintas · repeatable read (266.877ms)
+  ✔ retificações simultâneas de saídas distintas · read committed (294.9146ms)
+  ✔ ajuste direto autorizado de saldo não simula movimento do ERP (21.1438ms)
+  ✔ finalidade por fração, revisão e estorno preservam histórico sem impacto (130.0851ms)
+✔ Procedência 2.1 — dados fictícios (5019.4548ms)
+ℹ tests 44
+ℹ suites 0
+ℹ pass 44
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 23519.9679
+PGlite
+✔ Boletos em 7, 15 e 21 dias com valores fixos e saldo automático (5.5634ms)
+✔ Mantém as datas mensais e distribui centavos sem perder o total (0.7046ms)
+✔ Valores fixos divergentes não são alterados silenciosamente (0.338ms)
+✔ Rateio de aquisição fecha inclusive em frações de centavo (2.8499ms)
+▶ Fiscal 1.0 em PostgreSQL descartável
+  ✔ compatibilidade não altera a função após 20270110 (7.6314ms)
+  ✔ RLS para operador, administrador inativo e anônimo (59.7487ms)
+  ✔ limites inclusivos, intervalo inválido e versão anterior preservada (32.9406ms)
+  ✔ pendências, fonte obrigatória, contexto e histórico auditável (85.1578ms)
+  ✔ operador não aprova, não altera vigência e não forja auditoria (13.5182ms)
+  ✔ compra, custo histórico, estoque, títulos, DRE e cancelamento (256.5547ms)
+  ▶ cartão gera repasses somente na aprovação e não duplica parcelas
+    ✔ reaplicar com recebimento existente preserva todos os títulos e o relatório (58.9505ms)
+  ✔ cartão gera repasses somente na aprovação e não duplica parcelas (139.4912ms)
+  ✔ 2.2 grupos, subgrupos e permissões (57.6701ms)
+  ✔ 2.2 lote atômico, vigência, validação separada e auditoria (122.5646ms)
+✔ Fiscal 1.0 em PostgreSQL descartável (13446.9309ms)
+▶ Fase 2.3 · matriz documental fictícia
+  ✔ regime e classificação não confirmados, devolução e abertura pendentes (51.5143ms)
+  ✔ aprovação explícita, fonte, auditoria e segregação (68.9675ms)
+  ✔ rações distintas, vigência inclusiva e nenhuma alíquota implícita (41.6739ms)
+  ✔ UF, município, operações, condição e classificação individual (96.6294ms)
+  ✔ finalidade registrada não comprova abertura mista (87.2355ms)
+  ✔ venda mista, finalidade legada, conflito de escopo e cancelamento (201.7176ms)
+✔ Fase 2.3 · matriz documental fictícia (7332.4893ms)
+✔ O pico de falta de caixa permanece mesmo depois do repasse (5.4136ms)
+✔ Vencidos a pagar são imediatos e atrasos a receber exigem simulação (1.6538ms)
+✔ Prazos inclusivos na virada do ano e agenda além de 90 dias (2.045ms)
+✔ pendências por data, sem duplicar versões e sem ocultar produtos sem cadastro (40.1828ms)
+▶ Procedência 2.1 — dados fictícios
+  ✔ abertura pendente e acesso restrito inclusive às trilhas (40.52ms)
+  ✔ compra documentada e produção com entrada e lote operacional (50.2118ms)
+  ✔ rejeita excesso, fração inválida, negativo, duplicação, outro produto e soma parcial (178.2288ms)
+  ✔ venda mista preserva custo, saldo e autoria por item (16.7014ms)
+  ✔ estorno conserva histórico sem liberar saldo retroativamente (144.1757ms)
+  ✔ estoque insuficiente mantém a venda e não cria quantidade fictícia (47.4719ms)
+  ✔ compra sem documento permanece pendente e não vira produção (21.3586ms)
+  ✔ regulariza abertura e compra, retifica e preserva os controles do ERP (126.1114ms)
+  ✔ retificação atômica, trilha, permissões e saldo histórico (366.963ms)
+  ✔ retorno parcial manual explícito fica pendente e não libera a venda (24.7615ms)
+  ✔ ajuste neutro, entrada, saída manual, perdas, mortalidade e exclusão (482.379ms)
+  ✔ retificação respeita o pico de ocupação antes e depois da devolução integral (485.7265ms)
+  ✔ ajuste direto autorizado de saldo não simula movimento do ERP (21.227ms)
+  ✔ finalidade por fração, revisão e estorno preservam histórico sem impacto (131.7785ms)
+✔ Procedência 2.1 — dados fictícios (11094.6607ms)
+ℹ tests 41
+ℹ suites 0
+ℹ pass 41
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 34665.8709

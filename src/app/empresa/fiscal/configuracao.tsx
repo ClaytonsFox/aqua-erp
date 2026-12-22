@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import { Simulador, opcoesMatriz } from "./matriz";
 import { Grupos } from "./grupos";
 import { Procedencia } from "./procedencia";
 import { pendenciasFiscais } from "./pendencias";
@@ -11,6 +12,7 @@ const abas = {
   fiscal_classificacoes: "Produtos",
   fiscal_tributos: "Tributos",
   fiscal_regras: "Regras",
+  fiscal_matriz: "Matriz tributária",
 };
 type Tabela = keyof typeof abas;
 type Linha = Record<string, string | null> & { id: string };
@@ -45,6 +47,33 @@ const campos: Record<Tabela, Campo[]> = {
     ["codigo", "Código", "codigo", true],
     ["nome", "Nome", undefined, true],
   ],
+  fiscal_matriz: [
+    ["perfil_id", "Estabelecimento, regime e modalidade IBS/CBS", "fiscal_perfis", true],
+    ["tributo_id", "Tributo para o CST", "fiscal_tributos", true],
+    ["grupo_id", "Grupo ou subgrupo", "fiscal_grupos"],
+    ["classificacao_id", "Ou classificação específica", "fiscal_classificacoes"],
+    ["procedencia", "Procedência comercial", undefined, true],
+    ["operacao", "Tipo de operação", undefined, true],
+    ["finalidade", "Finalidade", undefined, true],
+    ["destinatario", "Perfil tributário do destinatário", undefined, true],
+    ["uf_origem", "UF de origem", "codigo", true],
+    ["uf_destino", "UF de destino", "codigo", true],
+    ["municipio_origem", "Município de origem (7 dígitos)"],
+    ["municipio_destino", "Município de destino (7 dígitos)"],
+    ["condicao", "Código da condição legal", "codigo", true],
+    ["beneficio", "Código do cenário de benefício", "codigo", true],
+    ["fundamento", "Fundamento legal"],
+    ["cfop", "CFOP"],
+    ["csosn", "CSOSN"],
+    ["cst", "CST deste tributo"],
+    ["cbenef", "cBenef", "codigo"],
+    ["cclasstrib", "cClassTrib"],
+    ["aliquota", "Alíquota documental (%)"],
+    ["reducao", "Redução (%)"],
+    ["diferimento", "Diferimento (%)"],
+    ["tratamento", "Outro tratamento"],
+    ...periodo,
+  ],
   fiscal_regras: [
     ["perfil_id", "Versão do perfil", "fiscal_perfis", true],
     ["classificacao_id", "Versão do produto", "fiscal_classificacoes", true],
@@ -68,6 +97,10 @@ function resumo(l: Linha, dados: Dados): string {
   return [
     l.estabelecimento,
     l.regime,
+    l.modalidade_ibs_cbs,
+    l.procedencia,
+    l.finalidade,
+    l.uf_origem,
     l.codigo,
     l.pai_id && dados.fiscal_grupos.find((g) => g.id === l.pai_id)?.nome,
     l.nome,
@@ -102,15 +135,23 @@ async function carregar() {
       if (data.length < 500) return linhas;
     }
   }
-  const [produtos, fiscal_perfis, fiscal_classificacoes, fiscal_tributos, fiscal_regras, fiscal_grupos] =
-    await Promise.all([
-      listar("produtos"),
-      listar("fiscal_perfis"),
-      listar("fiscal_classificacoes"),
-      listar("fiscal_tributos"),
-      listar("fiscal_regras"),
-      listar("fiscal_grupos"),
-    ]);
+  const [
+    produtos,
+    fiscal_perfis,
+    fiscal_classificacoes,
+    fiscal_tributos,
+    fiscal_regras,
+    fiscal_grupos,
+    fiscal_matriz,
+  ] = await Promise.all([
+    listar("produtos"),
+    listar("fiscal_perfis"),
+    listar("fiscal_classificacoes"),
+    listar("fiscal_tributos"),
+    listar("fiscal_regras"),
+    listar("fiscal_grupos"),
+    listar("fiscal_matriz"),
+  ]);
   return {
     produtos,
     fiscal_perfis,
@@ -118,6 +159,7 @@ async function carregar() {
     fiscal_tributos,
     fiscal_regras,
     fiscal_grupos,
+    fiscal_matriz,
   };
 }
 
@@ -198,7 +240,8 @@ function Cadastro({
   const [ocupado, bloquear] = useState(false);
   const [busca, filtrar] = useState("");
   const catalogo = tabela === "fiscal_tributos";
-  const regras = tabela === "fiscal_regras";
+  const matriz = tabela === "fiscal_matriz";
+  const regras = matriz || tabela === "fiscal_regras";
   const encerrar = edicao && edicao.estado !== "pendente";
   const registros = dados[tabela]
     .filter((l) => resumo(l, dados).toLowerCase().includes(busca.toLowerCase()))
@@ -211,7 +254,12 @@ function Cadastro({
     const valores: Record<string, string | number | null> = {};
     for (const [k, , tipo] of campos[tabela]) {
       const v = String(form.get(k) ?? "").trim();
-      valores[k] = tipo === "codigo" ? v.toUpperCase() || null : v || null;
+      valores[k] =
+        matriz && ["aliquota", "reducao", "diferimento"].includes(k)
+          ? v.replace(",", ".") || null
+          : tipo === "codigo"
+            ? v.toUpperCase() || null
+            : v || null;
     }
     if (!catalogo) valores.estado = String(form.get("estado"));
     if (tabela === "fiscal_perfis") valores.empresa_id = 1;
@@ -222,6 +270,8 @@ function Cadastro({
       (!edicao || Object.entries(valores).some(([k, v]) => k !== "estado" && edicao[k] !== v))
     )
       return avisar("Salve primeiro as alterações como pendentes e revise o rascunho antes de validar.");
+    if (matriz && !encerrar && Boolean(valores.grupo_id) === Boolean(valores.classificacao_id))
+      return avisar("Selecione um grupo ou uma classificação específica, apenas um dos dois.");
     const definitivo = encerrar || catalogo || valores.estado !== "pendente";
     if (
       definitivo &&
@@ -277,7 +327,7 @@ function Cadastro({
           }}
         />
       )}
-      {regras && <Consulta dados={dados} />}
+      {matriz ? <Simulador dados={dados} /> : regras && <Consulta dados={dados} />}
       {tabela === "fiscal_classificacoes" && (
         <section
           className="rounded-xl border border-slate-200 bg-white p-5"
@@ -383,7 +433,11 @@ function Cadastro({
             : encerrar
               ? "Mantenha a data final igual ou posterior a hoje. Cadastre a próxima versão separadamente."
               : "Use letras sem acento, números, hífen ou sublinhado nos códigos. Informe a fonte para validar."}
+          {matriz &&
+            !encerrar &&
+            " Escolha apenas um escopo. Um grupo inclui seus subgrupos. Use códigos de cenário documentados, inclusive para ausência de benefício. Deixe percentuais desconhecidos vazios. Salve como pendente e aprove em revisão separada."}
           {regras &&
+            !matriz &&
             !encerrar &&
             " Selecione as versões correspondentes ao período. Registre a base legal na fonte e descreva o tratamento no fundamento."}
           {tabela === "fiscal_perfis" && !encerrar && " Para validar, informe UF e regime."}
@@ -395,6 +449,7 @@ function Cadastro({
           {campos[tabela]
             .filter(([k]) => !encerrar || k === "fim")
             .map(([k, label, tipo, obrigatorio]) => {
+              const enumOp = matriz ? opcoesMatriz[k] : undefined;
               const opcoes = tipo && tipo !== "codigo" && tipo !== "date" ? dados[tipo] : null;
               const props = {
                 name: k,
@@ -406,7 +461,16 @@ function Cadastro({
                 <label key={k} className="min-w-0 text-sm">
                   {label}
                   {props.required && " *"}
-                  {opcoes ? (
+                  {enumOp ? (
+                    <select {...props}>
+                      <option value="">Selecione</option>
+                      {Object.entries(enumOp).map(([key, nome]) => (
+                        <option key={key} value={key}>
+                          {nome}
+                        </option>
+                      ))}
+                    </select>
+                  ) : opcoes ? (
                     <select {...props}>
                       <option value="">Selecione</option>
                       {opcoes.map((o) => (
@@ -427,7 +491,7 @@ function Cadastro({
               <select name="estado" className="input w-full">
                 <option value="pendente">Pendente</option>
                 <option
-                  disabled={tabela === "fiscal_classificacoes" && !edicao}
+                  disabled={(matriz || tabela === "fiscal_classificacoes") && !edicao}
                   value={regras ? "aprovada" : "validado"}
                 >
                   {regras ? "Aprovada" : "Validado"}
