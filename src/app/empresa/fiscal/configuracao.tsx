@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { Simulador, opcoesMatriz } from "./matriz";
+import { Motor } from "./motor";
 import { Prontidao } from "./prontidao";
 import { Grupos } from "./grupos";
 import { Procedencia } from "./procedencia";
@@ -190,6 +191,7 @@ export function ConfiguracaoFiscal({ empresa }: { empresa: string }) {
   return (
     <>
       <h2 className="font-bold">{empresa}</h2>
+      {dados && <Motor tributos={dados.fiscal_tributos} />}
       {dados && <Prontidao />}
       {dados && <Procedencia produtos={dados.produtos} />}
       <nav className="my-4 flex flex-wrap gap-2" aria-label="Cadastros fiscais">

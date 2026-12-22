@@ -4,7 +4,7 @@ export async function piracemaFicticia(db) {
   const one = async (...args) => (await q(...args))[0];
   const guard = await one(`select current_database() nome,
  not exists(select from auth.users where email is null or email not like '%@example.invalid') seguro`);
-  if (!guard.seguro || (db.nativo && !/^(fiscal_teste_[0-9a-f]{32}|fiscal_ui24)$/.test(guard.nome)))
+  if (!guard.seguro || (db.nativo && !/^(fiscal_teste_[0-9a-f]{32}|fiscal_ui24|fiscal_ui31)$/.test(guard.nome)))
     throw Error("Base fictícia não reconhecida");
   const admin = await one("select id from usuarios where email='1@example.invalid'");
   await q("select set_config('request.jwt.claim.sub',$1,false)", admin.id);

@@ -225,6 +225,8 @@ export function Prontidao() {
   const [ocupado, bloquear] = useState(false);
   const [busca, buscar] = useState("");
   const [historico, alternar] = useState(false);
+  const [idRegra, selecionar] = useState("");
+  const revisada = r?.regras.find((x) => x.id === idRegra);
   async function carregar(parecer?: FormData) {
     bloquear(true);
     avisar("");
@@ -232,7 +234,9 @@ export function Prontidao() {
       const db = createClient();
       if (parecer) {
         const { error } = await db.rpc("registrar_parecer_fiscal", {
-          p_regra: parecer.get("regra"),
+          p_regra: revisada?.id,
+          p_revisao: revisada?.revisao,
+          p_anterior: revisada?.parecer_id,
           p_referencia: parecer.get("fonte"),
           p_confirmado: parecer.get("estado") === "sim",
         });
@@ -240,6 +244,7 @@ export function Prontidao() {
       }
       const { data, error } = await db.rpc("prontidao_fiscal");
       if (error) throw error;
+      selecionar("");
       mostrar(data);
     } catch {
       mostrar(undefined);
@@ -365,7 +370,14 @@ export function Prontidao() {
                   if (window.confirm("Registrar esta referência no histórico?")) void carregar(f);
                 }}
               >
-                <select className="input w-full" name="regra" required aria-label="Regra revisada">
+                <select
+                  className="input w-full"
+                  name="regra"
+                  value={idRegra}
+                  onChange={(e) => selecionar(e.target.value)}
+                  required
+                  aria-label="Regra revisada"
+                >
                   <option value="">Selecione a regra aprovada</option>
                   {r.regras
                     .filter((m) => m.estado === "aprovada")
@@ -375,6 +387,16 @@ export function Prontidao() {
                       </option>
                     ))}
                 </select>
+                {revisada && (
+                  <details open>
+                    <summary>
+                      Revisão {revisada.revisao} · Confira os parâmetros antes de confirmar
+                    </summary>
+                    <pre className="whitespace-pre-wrap break-all text-xs">
+                      {JSON.stringify(revisada, null, 2)}
+                    </pre>
+                  </details>
+                )}
                 <select className="input" name="estado" required aria-label="Resultado do parecer">
                   <option value="">Selecione o resultado</option>
                   <option value="sim">Confirmação recebida</option>

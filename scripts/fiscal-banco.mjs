@@ -79,4 +79,5 @@ export async function concluirMigracoes(db, integrar = true) {
 
 export async function integrarFiscal(db) {
   await db.exec(sql("migrations/20270219_homologacao_integrada.sql"));
+  await db.exec(sql("migrations/20270220_motor_simulado.sql"));
 }
