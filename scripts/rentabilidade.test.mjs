@@ -53,7 +53,7 @@ dados_dre_gerencial(current_date,current_date) dre`);
   };
 
   const b = await basesFicticias(db, cenarios, dia, ids);
-  const { compra, pedido, venda, fora } = await comercialFicticio(db, cenarios, dia, b);
+  const { compra, pedido, venda, fora, dupla } = await comercialFicticio(db, cenarios, dia, b);
 
   await integrarComercial(db);
   const { cfg } = await custosFicticios(db, cenarios, compra, pedido);
@@ -70,6 +70,9 @@ dados_dre_gerencial(current_date,current_date) dre`);
   );
   await db.exec(
     readFileSync(new URL("../supabase/migrations/20270225_rentabilidade.sql", import.meta.url), "utf8"),
+  );
+  await db.exec(
+    readFileSync(new URL("../supabase/migrations/20270226_indicadores.sql", import.meta.url), "utf8"),
   );
   await login(admin);
   for (const n of [0, 1, 2, 6, 7])
@@ -167,6 +170,28 @@ dados_dre_gerencial(current_date,current_date) dre`);
   const id = (await one(salvar, dia, base, dados)).r;
   const lerId = async () => (await one("select ler_margens($1,$1,$2) r", dia, id)).r;
   const original = await lerId();
+  const ind = original.memoria.indicadores;
+  assert.equal(ind.cobertura.Conciliadas.quantidade, 5);
+  assert.deepEqual(ind.dre, antes.dre);
+  assert.equal(ind.conciliacao["DRE vendas líquidas do período"], ind.cobertura["Elegíveis"].valor);
+  assert.equal(ind.conciliacao["Receita conciliada"], ind.cobertura.Conciliadas.valor);
+  assert.equal(
+    valor(ind.cobertura["Elegíveis"].valor),
+    valor(ind.cobertura.Conciliadas.valor) + valor(ind.cobertura.Pendentes.valor),
+  );
+  assert.equal(
+    ind.conciliacao["Resultado estimado"],
+    (Number(soma(linhas.map((l) => l.valores.resultado))) / 100).toFixed(2),
+  );
+  for (const v of completas) {
+    const esperado = calcular(v, dados[v.id]);
+    const real = ind.vendas[v.id].linhas.map(({ grupo, valores }) => ({
+      grupo,
+      valores: Object.fromEntries(Object.entries(valores).map(([k, x]) => [k, BigInt(x)])),
+    }));
+    assert.deepEqual(real, esperado);
+  }
+  assert.equal(Object.values(ind.vendas[cenarios[1].venda].comparacoes)[0].tipo, "Retrospectiva");
   assert.deepEqual(original.memoria.dados, dados);
   assert.equal(original.memoria.planos[cenarios[1].venda].id, plano.id);
   await assert.rejects(one(salvar, dia, base, dados), /Base alterada/);
@@ -200,7 +225,49 @@ dados_dre_gerencial(current_date,current_date) dre`);
       }
     });
 
+  await t.test("comparação documental por item e restrição temporal", async () => {
+    await one("select simular_comercial($1,$2,'VALOR','REVENDA',null)", venda, dupla);
+    const nova = await ler(),
+      v = nova.vendas.find((x) => x.id === dupla);
+    const d = { ...alvo, plano: "", vinculo: "" };
+    for (const i of v.itens) {
+      const n = i.produto === cenarios[0].produto ? 0 : 7;
+      const c = modelo(n);
+      c.faixas = [{ ...faixa, volume: n === 0 ? "1" : "2" }];
+      const p = (await one("select simular_preco($1,$2,null) r", custos[n].id, c)).r;
+      d["plano" + i.item] = p.id;
+      d["vinculo" + i.item] = "Prova fictícia " + i.item;
+      d["fixo" + i.item] = "0";
+      d["especie" + i.item] = i.nome;
+      d["fase" + i.item] = "laboratório";
+    }
+    const id2 = (await one(salvar, dia, nova, { [dupla]: d })).r;
+    const m = (await one("select ler_margens($1,$1,$2) r", dia, id2)).r.memoria;
+    assert.equal(Object.keys(m.indicadores.vendas[dupla].comparacoes).length, 2);
+    assert.deepEqual(await lerId(), original);
+  });
   await db.exec("reset role");
+  await t.test("volume, cancelamento, devolução e bloqueio de campos ausentes", async () => {
+    const v = completas[0],
+      d = dados[v.id];
+    for (const [mudanca, classe] of [
+      [{ status: "cancelada" }, "Canceladas"],
+      [{ devolucao: v.total }, "Devolvidas"],
+      [{ retorno: true }, "Pendentes"],
+    ])
+      assert.equal(
+        (await one("select private.margem43($1,$2)->>'classe' c", { ...v, ...mudanca }, d)).c,
+        classe,
+      );
+    const inicio = performance.now();
+    const r = await one(
+      "select count(*)::int n from generate_series(1,1000) g where private.margem43($1::jsonb||jsonb_build_object('numero',g),$2)->>'classe'='Conciliadas'",
+      v,
+      d,
+    );
+    assert.equal(r.n, 1000);
+    t.diagnostic("1000 cálculos de venda em " + Math.round(performance.now() - inicio) + " ms");
+  });
   await login(op);
   await assert.rejects(ler(), /Acesso restrito/);
   await assert.rejects(one(salvar, dia, base, dados), /Acesso restrito/);

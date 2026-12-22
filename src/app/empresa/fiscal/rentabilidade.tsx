@@ -54,6 +54,7 @@ export function Rentabilidade() {
   }
   return (
     <section
+      id="rentabilidade"
       style={{
         background: "white",
         border: "1px solid #dae2ef",
@@ -62,48 +63,69 @@ export function Rentabilidade() {
         marginBlock: 20,
       }}
     >
-      <h2>Rentabilidade gerencial</h2>
+      <h2 style={{ fontSize: 21, fontWeight: 700, marginBottom: 10 }}>Rentabilidade gerencial</h2>
       <fieldset disabled={busy} style={{ border: 0, padding: 0 }}>
-        <label>
-          De{" "}
-          <input
-            type="date"
-            value={inicio}
-            onChange={(e) => {
-              I(e.target.value);
-              B(undefined);
-              M("");
-            }}
-          />
-        </label>
-        <label>
-          {" "}
-          até{" "}
-          <input
-            type="date"
-            value={fim}
-            onChange={(e) => {
-              F(e.target.value);
-              B(undefined);
-              M("");
-            }}
-          />
-        </label>
-        <button type="button" disabled={!inicio || !fim} onClick={() => consultar()}>
-          Consultar competência
-        </button>
-        {base && (
-          <>
-            <button type="button" disabled={!!registro} onClick={() => consultar(undefined, true)}>
-              Preservar versão
-            </button>
-            {base.historico.map((h) => (
-              <button type="button" key={h.id} onClick={() => consultar(h.id)}>
-                Versão {h.versao}
+        <div
+          style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 10 }}
+        >
+          <label>
+            De{" "}
+            <input
+              type="date"
+              className="rounded-lg border border-slate-300 p-2"
+              value={inicio}
+              onChange={(e) => {
+                I(e.target.value);
+                B(undefined);
+                M("");
+              }}
+            />
+          </label>
+          <label>
+            {" "}
+            até{" "}
+            <input
+              type="date"
+              className="rounded-lg border border-slate-300 p-2"
+              value={fim}
+              onChange={(e) => {
+                F(e.target.value);
+                B(undefined);
+                M("");
+              }}
+            />
+          </label>
+          <button
+            className="rounded-lg border border-teal-700 px-3 py-2 text-teal-900 hover:bg-teal-50 disabled:opacity-50"
+            type="button"
+            disabled={!inicio || !fim}
+            onClick={() => consultar()}
+          >
+            Consultar competência
+          </button>
+          {base && (
+            <>
+              <button
+                className="rounded-lg border border-teal-700 px-3 py-2 text-teal-900 hover:bg-teal-50 disabled:opacity-50"
+                type="button"
+                disabled={!!registro}
+                onClick={() => consultar(undefined, true)}
+              >
+                Preservar versão
               </button>
-            ))}
-          </>
-        )}
+              {base.historico.map((h) => (
+                <button
+                  className="rounded-lg border border-teal-700 px-3 py-2 text-teal-900 hover:bg-teal-50 disabled:opacity-50"
+                  type="button"
+                  key={h.id}
+                  onClick={() => consultar(h.id)}
+                >
+                  Versão {h.versao}
+                </button>
+              ))}
+            </>
+          )}
+        </div>
         <p role="status">{busy ? "Consultando…" : msg}</p>
         {base && <Painel base={registro ?? base} dados={dados} editar={registro ? undefined : D} />}
       </fieldset>
@@ -125,6 +147,21 @@ export function Painel({
   const vendas = base.vendas.map((v) => {
     const d = dados[v.id] ?? {};
     try {
+      if (!editar) {
+        const r = base.indicadores?.vendas[v.id];
+        if (!r) throw Error("Versão legada sem cálculo preservado");
+        return {
+          v,
+          d,
+          erro: r.erro || "",
+          ls: r.linhas.map((l) => ({
+            grupo: l.grupo,
+            valores: Object.fromEntries(
+              Object.entries(l.valores).map(([k, x]) => [k, BigInt(x)]),
+            ) as Linha["valores"],
+          })),
+        };
+      }
       return { v, d, ls: calcular(v, d), erro: "" };
     } catch (e) {
       return { v, d, ls: [], erro: e instanceof Error ? e.message : "Pendente" };
@@ -145,13 +182,39 @@ export function Painel({
   return (
     <div style={{ fontFamily: "system-ui", color: "#132948", fontSize: 14, lineHeight: 1.6 }}>
       <div style={{ background: "#10284b", color: "white", borderRadius: 12, padding: 18 }}>
-        <strong style={{ fontSize: 20 }}>Margens por competência · estimativa</strong>
+        <strong style={{ fontSize: 20 }}>
+          Margens por competência ·{" "}
+          {base.indicadores?.estado ?? (editar ? "Prévia local simulada" : "Histórico legado")}
+        </strong>
         <div>
           {ok} de {vendas.length} vendas analisadas ·{" "}
           {base.caixa.length ? "Baixas líquidas no período R$ " + caixa : "Sem baixas vinculadas"} ·{" "}
           {base.perdas.length} registros de perdas
         </div>
       </div>
+      {base.indicadores && (
+        <>
+          <h3 style={{ fontWeight: 600, marginBlock: 10 }}>
+            Cobertura da versão · quantidade e valor nominal
+          </h3>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+            {Object.entries(base.indicadores.cobertura).map(([k, x]) => (
+              <div key={k} style={{ background: "#eef4fc", padding: 12, borderRadius: 8 }}>
+                <b>
+                  {k} · {x.quantidade}
+                </b>
+                <br />
+                R$ {x.valor.replace(".", ",")}
+              </div>
+            ))}
+          </div>
+          <p>
+            {Object.entries(base.indicadores.conciliacao)
+              .map(([k, x]) => k + " " + (x?.replace(".", ",") ?? "pendente"))
+              .join(" · ")}
+          </p>
+        </>
+      )}
       <p>
         Itens registrados ativos com valores disponíveis · bruto R${" "}
         {reais(soma(movimento.map((i) => valor(i.bruto))))} · descontos R${" "}
@@ -200,7 +263,9 @@ export function Painel({
           <tbody>
             {ranking(ls, por, pct).map((x) => (
               <tr key={x.nome} style={{ background: "#eff5fa" }}>
-                <td style={{ textAlign: "left", padding: 7 }}>{x.nome}</td>
+                <td style={{ textAlign: "left", padding: 7 }} title={x.nome}>
+                  {x.nome.replace(/ · ([0-9a-f]{8})-[0-9a-f-]{27}$/, " · $1")}
+                </td>
                 <td>{reais(x.r)}</td>
                 <td>{reais(x.m)}</td>
                 <td>{percentual(x.m, x.r)}</td>
@@ -233,13 +298,11 @@ export function Painel({
               />
             </label>
           );
-          const plano = base.planos?.[v.id]?.memoria.linhas.find(
-            (x) => valor(x.entrada.volume, 6) === valor(v.itens[0].qtd, 6),
-          );
           return (
             <details key={v.id} style={{ borderBottom: "1px solid #dae2ef", paddingBlock: 9 }}>
               <summary style={{ cursor: "pointer" }}>
-                Venda {v.numero} · {v.cliente} · R$ {v.total} · {erro || "Estimativa conciliada"}
+                Venda {v.numero} · {v.cliente} · R$ {v.total.replace(".", ",")} ·{" "}
+                {erro || "Estimativa conciliada"}
               </summary>
               {v.itens.map((i) => (
                 <div key={i.item}>
@@ -249,6 +312,8 @@ export function Painel({
                   <br />
                   {campo("especie" + i.item, "Espécie")}
                   {campo("fase" + i.item, "Fase")}
+                  {campo(v.itens.length === 1 ? "plano" : "plano" + i.item, "Cenário 4.2 opcional")}
+                  {campo(v.itens.length === 1 ? "vinculo" : "vinculo" + i.item, "Documento do item")}
                   {campo("fixo" + i.item, "Fixo direto no CMV próprio")}
                 </div>
               ))}
@@ -262,8 +327,6 @@ export function Painel({
               {campo("comercial", "Comercial variável direto")}
               {campo("entrega", "Entrega variável direta")}
               {campo("fixas", "Fixos indiretos alocados")}
-              {campo("plano", "ID do cenário 4.2 opcional")}
-              {campo("vinculo", "Documento de vínculo")}
               <p>
                 Use ponto decimal. Informe zero apenas quando comprovado. Os gastos são totais da venda,
                 rateados pela receita dos itens e quantidade dos lotes.
@@ -279,12 +342,17 @@ export function Painel({
                 />{" "}
                 Conferi os documentos, o saldo variável do CMV e a ausência de duplicidades.
               </label>
-              {plano && ls.length > 0 && (
-                <p>
-                  Planejada {plano.margem_contribuicao}% · Observada com tributos simulados{" "}
-                  {percentual(soma(ls.map((l) => l.valores.contribuicao)), valor(v.total))}
-                </p>
-              )}
+              {v.itens.map((i) => {
+                const c = base.indicadores?.vendas[v.id]?.comparacoes?.[i.item];
+                return (
+                  <p key={i.item}>
+                    {i.nome} ·{" "}
+                    {c
+                      ? c.tipo + " " + c.margem + "% · Observada simulada " + c.observada + "%"
+                      : "Sem comparação documental validada"}
+                  </p>
+                );
+              })}
               {ls.map((l) => (
                 <p key={l.grupo.produto + l.grupo.lote}>
                   <strong>

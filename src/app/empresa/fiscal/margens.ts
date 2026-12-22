@@ -29,6 +29,19 @@ export type Venda = {
 };
 export type Campos = Record<string, string>;
 export type Base = {
+  indicadores?: {
+    estado: string;
+    cobertura: Record<string, { quantidade: number; valor: string }>;
+    vendas: Record<
+      string,
+      {
+        erro?: string;
+        linhas: { grupo: Linha["grupo"]; valores: Record<string, string> }[];
+        comparacoes?: Record<string, { tipo: string; margem: string; observada: string }>;
+      }
+    >;
+    conciliacao: Record<string, string | null>;
+  };
   vendas: Venda[];
   caixa: { valor: string }[];
   perdas: unknown[];
