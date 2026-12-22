@@ -171,12 +171,18 @@ test("Fiscal 1.0 em PostgreSQL descartável", async (t) => {
   await t.test("pendências, fonte obrigatória, contexto e histórico auditável", async () => {
     assert.equal((await resolve("2027-02-01")).situacao, "classificacao_pendente");
     await assert.rejects(approve(draft.id), /vigência/);
+    await query("insert into fiscal_grupos(nome) values ('Teste fictício')");
     await assert.rejects(query("update fiscal_classificacoes set estado='validado'"), { code: "23514" });
     await query(
-      "update fiscal_classificacoes set ncm='00000000',origem='0',fonte='Teste',estado='validado'",
+      "update fiscal_classificacoes set ncm='00000000',origem='0',fonte='Teste',justificativa='Teste fictício',grupo_id=(select id from fiscal_grupos limit 1)",
     );
+    await query("update fiscal_classificacoes set estado='validado'");
     assert.equal((await resolve("2027-02-01")).situacao, "regra_pendente");
     await assert.rejects(query("update fiscal_regras set estado='aprovada'"), { code: "23514" });
+    await assert.rejects(query("update fiscal_regras set csosn='A' where id=$1", draft.id), {
+      code: "23514",
+    });
+    await query("update fiscal_regras set csosn='000',cbenef='TESTE' where id=$1", draft.id);
     await approve(draft.id);
     await assert.rejects(approve((await rule())[0].id), { code: "23P01" });
     for (const date of ["2027-02-01", "2027-02-28"]) {
@@ -187,10 +193,13 @@ test("Fiscal 1.0 em PostgreSQL descartável", async (t) => {
     }
     assert.equal((await resolve("2027-02-01", "OUTRO")).regra, null);
     assert.equal((await resolve("2027-03-01")).regra, null);
-    const [log] = await query(
-      "select * from fiscal_auditoria where versao=$1 and anterior is not null",
+    const [preparacao, log] = await query(
+      "select * from fiscal_auditoria where versao=$1 and anterior is not null order by sequencia",
       draft.id,
     );
+    assert.equal(preparacao.atual.estado, "pendente");
+    assert.equal(preparacao.atual.csosn, "000");
+    assert.equal(preparacao.atual.cbenef, "TESTE");
     assert.equal(log.autor, admin.id);
     assert.equal(log.anterior.estado, "pendente");
     assert.equal(log.atual.estado, "aprovada");
@@ -279,5 +288,92 @@ test("Fiscal 1.0 em PostgreSQL descartável", async (t) => {
         assert.equal((await parcelas()).length, 3);
       },
     );
+  });
+  await t.test("2.2 grupos, subgrupos e permissões", async () => {
+    await login(admin);
+    const [root] = await query("insert into fiscal_grupos(nome) values('Grupo fictício') returning id");
+    const [sub] = await query(
+      "insert into fiscal_grupos(nome,pai_id) values('Subgrupo fictício',$1) returning id",
+      root.id,
+    );
+    await assert.rejects(
+      query("insert into fiscal_grupos(nome,pai_id) values('Indevido',$1)", sub.id),
+      /principal/,
+    );
+    await assert.rejects(query("insert into fiscal_grupos(nome) values(' GRUPO FICTÍCIO ')"), {
+      code: "23505",
+    });
+    await query("update fiscal_grupos set nome='Subgrupo revisado' where id=$1", sub.id);
+    assert.equal((await query("select autor from fiscal_auditoria where versao=$1", sub.id)).length, 2);
+    for (const user of [operator, inactive]) {
+      await login(user);
+      assert.deepEqual(await query("select * from fiscal_grupos"), []);
+      await assert.rejects(query("insert into fiscal_grupos(nome) values('Indevido')"));
+      await assert.rejects(
+        query(
+          "select rascunhos_fiscais(array[$1::uuid],$2,current_date,null,null,null,null,null,null)",
+          product.id,
+          sub.id,
+        ),
+        /restrito/,
+      );
+    }
+    await db.exec("set role anon");
+    await assert.rejects(query("select * from fiscal_grupos"), /permission denied/);
+    await login(admin);
+  });
+  await t.test("2.2 lote atômico, vigência, validação separada e auditoria", async () => {
+    const [sub] = await query("select id from fiscal_grupos where pai_id is not null");
+    const ids = (
+      await query(
+        "insert into produtos(nome,categoria,unidade_medida,preco_venda) values ('Fictício A','racao','unidade',20),('Fictício B','racao','unidade',30) returning id",
+      )
+    ).map((x) => x.id);
+    const control = await snapshot();
+    const batch = (list) =>
+      query(
+        "select rascunhos_fiscais($1,$2,current_date,null,null,null,null,null,null) n",
+        list,
+        sub.id,
+      );
+    await assert.rejects(batch([...ids, ids[0]]), /distintos/);
+    await assert.rejects(batch([...ids, "ffffffff-ffff-ffff-ffff-ffffffffffff"]), /inexistente/);
+    assert.equal(
+      (await query("select * from fiscal_classificacoes where grupo_id=$1", sub.id)).length,
+      0,
+    );
+    await db.exec("reset role; revoke update on produtos from authenticated");
+    await login(admin);
+    assert.equal((await batch(ids))[0].n, 2);
+    await assert.rejects(batch(ids), /rascunho/);
+    const rows = await query("select * from fiscal_classificacoes where grupo_id=$1", sub.id);
+    assert.ok(rows.every((x) => x.estado === "pendente" && !x.ncm && !x.gtin && !x.origem));
+    const id = rows[0].id;
+    const approve = () => query("update fiscal_classificacoes set estado='validado' where id=$1", id);
+    await assert.rejects(approve(), { code: "23514" });
+    const fields =
+      "ncm='00000000',origem='0',cest='0000000',gtin='00000000',justificativa='Exemplo fictício',fonte='Documento fictício'";
+    await assert.rejects(
+      query("update fiscal_classificacoes set " + fields + ",estado='validado' where id=$1", id),
+      { code: "23514" },
+    );
+    await assert.rejects(query("update fiscal_classificacoes set cest='ABC' where id=$1", id), {
+      code: "23514",
+    });
+    await query("update fiscal_classificacoes set " + fields + " where id=$1", id);
+    await approve();
+    await assert.rejects(
+      query("update fiscal_classificacoes set grupo_id=null where id=$1", id),
+      /protegida/,
+    );
+    const audit = await query(
+      "select anterior,atual,autor from fiscal_auditoria where versao=$1 order by sequencia",
+      id,
+    );
+    assert.equal(audit.length, 3);
+    assert.equal(audit.at(-1).anterior.estado, "pendente");
+    assert.equal(audit.at(-1).atual.estado, "validado");
+    assert.equal(audit.at(-1).autor, admin.id);
+    assert.deepEqual(await snapshot(), control);
   });
 });

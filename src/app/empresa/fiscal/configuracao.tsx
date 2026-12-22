@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import { Grupos } from "./grupos";
 import { Procedencia } from "./procedencia";
 import { pendenciasFiscais } from "./pendencias";
 import { createClient } from "@/lib/supabase/client";
@@ -13,7 +14,7 @@ const abas = {
 };
 type Tabela = keyof typeof abas;
 type Linha = Record<string, string | null> & { id: string };
-type Dados = Record<Tabela | "produtos", Linha[]>;
+type Dados = Record<Tabela | "produtos" | "fiscal_grupos", Linha[]>;
 type Campo = [string, string, ("codigo" | "date" | keyof Dados)?, boolean?];
 const periodo: Campo[] = [
   ["inicio", "Início", "date", true],
@@ -32,6 +33,8 @@ const campos: Record<Tabela, Campo[]> = {
   ],
   fiscal_classificacoes: [
     ["produto_id", "Produto", "produtos", true],
+    ["grupo_id", "Grupo ou subgrupo fiscal", "fiscal_grupos"],
+    ["justificativa", "Justificativa da classificação"],
     ["ncm", "NCM (8 dígitos)"],
     ["origem", "Origem (1 dígito)"],
     ["cest", "CEST (7 dígitos)"],
@@ -52,6 +55,8 @@ const campos: Record<Tabela, Campo[]> = {
     ["condicao", "Código da condição legal", "codigo", true],
     ["fundamento", "Tratamento e condições legais"],
     ["cfop", "CFOP"],
+    ["csosn", "CSOSN"],
+    ["cbenef", "cBenef", "codigo"],
     ["cst", "CST"],
     ["cclasstrib", "cClassTrib"],
     ...periodo,
@@ -64,6 +69,7 @@ function resumo(l: Linha, dados: Dados): string {
     l.estabelecimento,
     l.regime,
     l.codigo,
+    l.pai_id && dados.fiscal_grupos.find((g) => g.id === l.pai_id)?.nome,
     l.nome,
     l.produto_id && (produto?.nome ?? "Produto removido"),
     l.ncm,
@@ -96,15 +102,23 @@ async function carregar() {
       if (data.length < 500) return linhas;
     }
   }
-  const [produtos, fiscal_perfis, fiscal_classificacoes, fiscal_tributos, fiscal_regras] =
+  const [produtos, fiscal_perfis, fiscal_classificacoes, fiscal_tributos, fiscal_regras, fiscal_grupos] =
     await Promise.all([
       listar("produtos"),
       listar("fiscal_perfis"),
       listar("fiscal_classificacoes"),
       listar("fiscal_tributos"),
       listar("fiscal_regras"),
+      listar("fiscal_grupos"),
     ]);
-  return { produtos, fiscal_perfis, fiscal_classificacoes, fiscal_tributos, fiscal_regras };
+  return {
+    produtos,
+    fiscal_perfis,
+    fiscal_classificacoes,
+    fiscal_tributos,
+    fiscal_regras,
+    fiscal_grupos,
+  };
 }
 
 export function ConfiguracaoFiscal({ empresa }: { empresa: string }) {
@@ -201,6 +215,13 @@ function Cadastro({
     }
     if (!catalogo) valores.estado = String(form.get("estado"));
     if (tabela === "fiscal_perfis") valores.empresa_id = 1;
+    if (
+      tabela === "fiscal_classificacoes" &&
+      valores.estado === "validado" &&
+      !encerrar &&
+      (!edicao || Object.entries(valores).some(([k, v]) => k !== "estado" && edicao[k] !== v))
+    )
+      return avisar("Salve primeiro as alterações como pendentes e revise o rascunho antes de validar.");
     const definitivo = encerrar || catalogo || valores.estado !== "pendente";
     if (
       definitivo &&
@@ -241,6 +262,21 @@ function Cadastro({
 
   return (
     <div className="space-y-5">
+      {tabela === "fiscal_classificacoes" && (
+        <Grupos
+          produtos={dados.produtos}
+          grupos={dados.fiscal_grupos}
+          versoes={dados.fiscal_classificacoes}
+          dia={dia}
+          atualizar={atualizar}
+          revisar={(p, v) => {
+            escolher(p);
+            editar(v);
+            avisar("");
+            requestAnimationFrame(() => document.getElementById("cadastro-fiscal")?.scrollIntoView());
+          }}
+        />
+      )}
       {regras && <Consulta dados={dados} />}
       {tabela === "fiscal_classificacoes" && (
         <section
@@ -353,7 +389,7 @@ function Cadastro({
           {tabela === "fiscal_perfis" && !encerrar && " Para validar, informe UF e regime."}
           {tabela === "fiscal_classificacoes" &&
             !encerrar &&
-            " Produtos sem versão validada permanecem pendentes. Para validar, informe NCM e origem."}
+            " Salve um rascunho com grupo, justificativa, fonte, NCM e origem. Depois confira os dados e selecione Validado sem mudar os campos. CEST e GTIN quando aplicáveis."}
         </p>
         <fieldset disabled={ocupado} className="grid gap-4 md:grid-cols-2">
           {campos[tabela]
@@ -390,7 +426,10 @@ function Cadastro({
               Situação
               <select name="estado" className="input w-full">
                 <option value="pendente">Pendente</option>
-                <option value={regras ? "aprovada" : "validado"}>
+                <option
+                  disabled={tabela === "fiscal_classificacoes" && !edicao}
+                  value={regras ? "aprovada" : "validado"}
+                >
                   {regras ? "Aprovada" : "Validado"}
                 </option>
               </select>
@@ -594,7 +633,7 @@ function Consulta({ dados }: { dados: Dados }) {
             </select>
           </label>
           {campos.fiscal_regras
-            .filter(([, , tipo]) => tipo === "codigo")
+            .filter(([k, , tipo]) => tipo === "codigo" && k !== "cbenef")
             .map(([k, label]) => (
               <label key={k}>
                 {label}

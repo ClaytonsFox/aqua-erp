@@ -44,7 +44,17 @@ type Saida = Evento & {
   estorno: (Evento & { retorno: string }) | null;
   alocacoes: (Evento & { lote: string; quantidade: number })[];
 };
+type Contexto = Evento & {
+  id: number;
+  saida: string;
+  lote: string;
+  finalidade: string;
+  fonte: string;
+  procedencia: keyof typeof nomes;
+  vigente: boolean;
+};
 type Dados = {
+  contextos: Contexto[];
   fornecedores: { id: string; nome: string }[];
   lotes: Lote[];
   saidas: Saida[];
@@ -96,7 +106,9 @@ export function Procedencia({
       if (!id) return;
       const { data, error } = await db.rpc("consultar_procedencia", { p_produto: id });
       if (error) return avisar(error.message);
-      mostrar(data);
+      const ctx = await db.rpc("contextos_fiscais_produto", { p_produto: id });
+      if (ctx.error) return avisar(ctx.error.message);
+      mostrar({ ...data, contextos: ctx.data });
       if (acao) avisar("Registro salvo. Confira o histórico abaixo.");
     } catch {
       avisar("Falha de comunicação. Atualize a consulta antes de tentar novamente.");
@@ -221,6 +233,7 @@ export function Procedencia({
                               p_referencia: f.get("ref"),
                               p_fornecedor: f.get("fornecedor") || null,
                               p_motivo: f.get("motivo"),
+                              p_origem_unica: f.has("unica"),
                             });
                         }}
                       >
@@ -267,8 +280,15 @@ export function Procedencia({
                           aria-label="Justificativa documental"
                           required
                           minLength={5}
-                          maxLength={500}
+                          maxLength={470}
                         />
+                        {!l.entrada && (
+                          <label>
+                            <input type="checkbox" name="unica" /> Comprovei uma única procedência para
+                            toda a quantidade. Se houver mistura ou falta de prova por fração, mantenha o
+                            lote pendente.
+                          </label>
+                        )}
                         <button className="btn">Salvar revisão documental</button>
                       </form>
                     </details>
@@ -333,14 +353,69 @@ export function Procedencia({
                 )}
                 {s.alocacoes.map((a) => {
                   const l = dados.lotes.find((l) => l.id === a.lote)!;
+                  const atual = dados.contextos.find(
+                    (c) => c.saida === s.movimento && c.lote === l.id && c.vigente,
+                  );
                   return (
-                    <p key={a.lote}>
-                      Lote {l.ordem} · {nomes[l.procedencia]} · {a.quantidade}
-                    </p>
+                    <div key={a.lote} className="my-2 rounded-lg bg-white p-2">
+                      <p>
+                        Lote {l.ordem} · {nomes[l.procedencia]} · {a.quantidade}
+                      </p>
+                      {!s.estorno && (
+                        <details>
+                          <summary className="cursor-pointer text-blue-800">
+                            {atual ? "Finalidade · " + atual.finalidade : "Finalidade pendente"}
+                          </summary>
+                          <form
+                            className="mt-2 flex flex-wrap gap-2"
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              const f = new FormData(e.currentTarget);
+                              void executar(produto, "finalidade_fiscal", {
+                                p_saida: s.movimento,
+                                p_lote: l.id,
+                                p_finalidade: f.get("finalidade"),
+                                p_fonte: f.get("fonte"),
+                                p_alocacao: a.instante,
+                                p_revisao: l.revisoes.at(-1)?.id ?? 0,
+                              });
+                            }}
+                          >
+                            <input
+                              className={campo}
+                              name="finalidade"
+                              required
+                              minLength={3}
+                              maxLength={100}
+                              placeholder="Finalidade da operação"
+                              aria-label="Finalidade da operação"
+                            />
+                            <input
+                              className={campo}
+                              name="fonte"
+                              required
+                              minLength={3}
+                              maxLength={300}
+                              placeholder="Fonte documental"
+                              aria-label="Fonte da finalidade"
+                            />
+                            <button className="btn">Registrar finalidade</button>
+                          </form>
+                        </details>
+                      )}
+                    </div>
                   );
                 })}
                 <details className="my-2 text-xs text-slate-600">
                   <summary className="cursor-pointer">Item e histórico</summary>
+                  {dados.contextos
+                    .filter((c) => c.saida === s.movimento)
+                    .map((c) => (
+                      <p key={c.id}>
+                        {c.vigente ? "Atual" : "Histórico"} · Lote {c.lote} · {nomes[c.procedencia]} ·{" "}
+                        {c.finalidade} · {c.fonte} · {evento(c)}
+                      </p>
+                    ))}
                   {s.motivo && <p>Motivo · {s.motivo}</p>}
                   {s.item && <p>Item {s.item}</p>}
                   <p>

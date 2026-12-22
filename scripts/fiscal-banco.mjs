@@ -71,5 +71,6 @@ export async function concluirMigracoes(db) {
   await db.exec(sql("migrations/20270214_procedencia_comercial.sql"));
   await db.exec(sql("migrations/20270215_revisoes_procedencia.sql"));
   await db.exec(sql("migrations/20270216_concorrencia_procedencia.sql"));
+  await db.exec(sql("migrations/20270217_grupos_fiscais.sql"));
   await db.exec(sql("migrations/create_dashboard_preferences.sql"));
 }
