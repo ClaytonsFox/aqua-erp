@@ -110,6 +110,12 @@ dados_dre_gerencial(current_date,current_date) dre`);
   };
   const modelo = (n) => ({ ...modeloBase, lotes: custos[n].memoria.lotes.map((x) => x.id) });
   const plano = (await one("select simular_preco($1,$2,null) r", custos[1].id, modelo(1))).r;
+  await db.exec("reset role");
+  await db.exec(
+    readFileSync(new URL("../supabase/migrations/20270227_intelligence.sql", import.meta.url), "utf8"),
+  );
+  const painel = async (grupo = "produto", busca = "", pg = 0, lista = "Vendas") =>
+    (await one("select intelligence($1,$1,$2,$3,$4,$5) r", dia, grupo, busca, pg, lista)).r;
   const antes = await controles();
   await login(admin);
   const ler = async () => (await one("select ler_margens($1,$1) r", dia)).r;
@@ -195,6 +201,26 @@ dados_dre_gerencial(current_date,current_date) dre`);
   assert.deepEqual(original.memoria.dados, dados);
   assert.equal(original.memoria.planos[cenarios[1].venda].id, plano.id);
   await assert.rejects(one(salvar, dia, base, dados), /Base alterada/);
+  await t.test("4.4 · cobertura, ranking, comparação, filtros e precisão", async () => {
+    const x = await painel();
+    assert.equal(x.atual, true);
+    assert.deepEqual(x.cobertura, ind.cobertura);
+    assert.equal(x.mc, ind.conciliacao["Contribuição simulada"]);
+    assert.equal(x.resultado, ind.conciliacao["Resultado estimado"]);
+    assert.equal(x.ranking.length, 5);
+    assert.equal((await painel("procedencia")).ranking.length, 2);
+    assert.equal((await painel("atividade", "Piscicultura")).mc, x.mc);
+    assert.equal((await painel("produto", "inexistente")).mc, null);
+    assert.equal((await painel("produto", "", 0, "Pendentes")).total, 7);
+    assert.equal((await painel("produto", "", 1)).pagina, null);
+    assert.ok(
+      (await painel("produto", "", 0, "Contribuição")).pagina.some((x) =>
+        x.detalhe.includes("Retrospectiva"),
+      ),
+    );
+    await assert.rejects(painel("invalido"), /Filtros/);
+    await assert.rejects(painel("produto", "", -1), /Filtros/);
+  });
   const inicial = await ler();
   if (db.sessao)
     await t.test("dois administradores disputando a mesma versão", async () => {
@@ -227,6 +253,9 @@ dados_dre_gerencial(current_date,current_date) dre`);
 
   await t.test("comparação documental por item e restrição temporal", async () => {
     await one("select simular_comercial($1,$2,'VALOR','REVENDA',null)", venda, dupla);
+    const obsoleta = await painel();
+    assert.equal(obsoleta.atual, false);
+    assert.equal(obsoleta.mc, null);
     const nova = await ler(),
       v = nova.vendas.find((x) => x.id === dupla);
     const d = { ...alvo, plano: "", vinculo: "" };
@@ -269,6 +298,7 @@ dados_dre_gerencial(current_date,current_date) dre`);
     t.diagnostic("1000 cálculos de venda em " + Math.round(performance.now() - inicio) + " ms");
   });
   await login(op);
+  await assert.rejects(painel(), /Acesso restrito/);
   await assert.rejects(ler(), /Acesso restrito/);
   await assert.rejects(one(salvar, dia, base, dados), /Acesso restrito/);
   await assert.rejects(one("select * from private.margens"));
