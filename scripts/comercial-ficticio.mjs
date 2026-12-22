@@ -3,7 +3,7 @@ export async function comercialFicticio(db, cenarios, dia, b) {
   const g = await one(
     "select current_database() nome,not exists(select from auth.users where email is null or email not like '%@example.invalid') seguro",
   );
-  if (!g.seguro || (db.nativo && !/^(fiscal_teste_[0-9a-f]{32}|fiscal_ui33|fiscal_ui41)$/.test(g.nome)))
+  if (!g.seguro || (db.nativo && !/^(fiscal_teste_[0-9a-f]{32}|fiscal_ui33|fiscal_ui41|fiscal_ui42)$/.test(g.nome)))
     throw Error("Somente laboratório");
   const cfg = b.cfg.map((t) => ({
     ...t,

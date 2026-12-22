@@ -7,7 +7,7 @@ export async function piracemaFicticia(db, comercial = false) {
   if (
     !guard.seguro ||
     (db.nativo &&
-      !/^(fiscal_teste_[0-9a-f]{32}|fiscal_ui24|fiscal_ui31|fiscal_ui32|fiscal_ui33|fiscal_ui41)$/.test(guard.nome))
+      !/^(fiscal_teste_[0-9a-f]{32}|fiscal_ui24|fiscal_ui31|fiscal_ui32|fiscal_ui33|fiscal_ui41|fiscal_ui42)$/.test(guard.nome))
   )
     throw Error("Base fictícia não reconhecida");
   const admin = await one("select id from usuarios where email='1@example.invalid'");
