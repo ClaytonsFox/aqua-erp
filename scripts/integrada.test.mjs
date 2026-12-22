@@ -44,8 +44,16 @@ for (const legado of [false, true])
     const capturar = async (p, m = "venda") =>
       (await one("select registrar_consulta_fiscal($1,$2) r", JSON.stringify(p), m)).r;
     const painel = async () => (await one("select prontidao_fiscal() r")).r;
-    const parecer = (confirmado) =>
-      q("select registrar_parecer_fiscal($1,'Teste fictício de parecer',$2)", propria, confirmado);
+    const parecer = async (confirmado) => {
+      const m = (await painel()).regras.find((m) => m.id === propria);
+      return q(
+        "select registrar_parecer_fiscal($1,'Teste fictício de parecer',$2,$3,$4)",
+        propria,
+        confirmado,
+        m.revisao,
+        m.parecer_id,
+      );
+    };
     const [tilapia, lambari, pacu, tambacu, carpa] = cenarios;
     await t.test("segurança da captura, parecer e relatório", async () => {
       for (const u of [op, inativo]) {
