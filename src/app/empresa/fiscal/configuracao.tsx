@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { Simulador, opcoesMatriz } from "./matriz";
+import { Bases } from "./bases";
 import { Motor } from "./motor";
 import { Prontidao } from "./prontidao";
 import { Grupos } from "./grupos";
@@ -191,6 +192,7 @@ export function ConfiguracaoFiscal({ empresa }: { empresa: string }) {
   return (
     <>
       <h2 className="font-bold">{empresa}</h2>
+      {dados && <Bases />}
       {dados && <Motor tributos={dados.fiscal_tributos} />}
       {dados && <Prontidao />}
       {dados && <Procedencia produtos={dados.produtos} />}

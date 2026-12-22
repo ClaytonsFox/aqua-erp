@@ -3,7 +3,7 @@ export async function motorFicticio(db, cenarios) {
   const g = await one(
     "select current_database() nome,not exists(select from auth.users where email is null or email not like '%@example.invalid') seguro",
   );
-  if (!g.seguro || (db.nativo && !/^(fiscal_teste_[0-9a-f]{32}|fiscal_ui31)$/.test(g.nome)))
+  if (!g.seguro || (db.nativo && !/^(fiscal_teste_[0-9a-f]{32}|fiscal_ui31|fiscal_ui32)$/.test(g.nome)))
     throw Error("Base fictícia não reconhecida");
   const grupo = await one("select id from fiscal_grupos where nome='Grupo fictício 24'");
   const ids = [],
