@@ -51,6 +51,31 @@ const { chromium } = require("playwright"),
       console.log(de, ate, Math.round(performance.now() - inicio), "ms");
     };
     const ver = async (t) => assert.ok((await c.innerText()).includes(t), t);
+    if (process.env.INTELLIGENCE_LOTES === "1") {
+      const de = process.env.INICIO_LOTES,
+        ate = process.env.FIM_LOTES;
+      assert.ok(de && ate);
+      for (let i = 0; i < 4; i++) {
+        const resposta = p.waitForResponse(
+          (r) =>
+            r.url().endsWith("/rpc/intelligence") &&
+            r.request().method() === "POST" &&
+            r.request().postDataJSON().p_de === de,
+        );
+        await periodo(de, ate);
+        const x = await (await resposta).json();
+        assert.ok(
+          x.atual && x.cobertura?.Conciliadas.quantidade === 1000 && x.vendas === 1000,
+          "Exige mil vendas conciliadas em captura vigente",
+        );
+        await ver("Cobertura completa");
+      }
+      await c.getByLabel("Fonte", { exact: true }).selectOption("Contribuição");
+      await esperar();
+      await ver("lote ");
+      await foto("mil-lotes", 1440, 1050);
+      return;
+    }
     await ver("Cobertura parcial");
     await c.getByText("Ver pendências", { exact: false }).click();
     await esperar();
@@ -65,6 +90,7 @@ const { chromium } = require("playwright"),
     await ver("terceiros");
     await periodo("2026-12-23");
     await ver("Cobertura completa");
+    assert.match(await c.getByTestId("cobertura-anterior").innerText(), /Conciliadas · 5/);
     await foto("completa", 820, 1080);
     await periodo("2026-12-20");
     await c.getByLabel("Fonte", { exact: true }).selectOption("Caixa");

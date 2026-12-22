@@ -240,6 +240,27 @@ export function Painel({ hoje }: { hoje: string }) {
                   {moeda(d.receita)}. Consulte o intervalo exato de uma versão válida.
                 </p>
               )}
+              <div className="mt-3 rounded-lg bg-slate-50 p-3" data-testid="cobertura-anterior">
+                <b>
+                  Anterior · {data(deAnterior)} a {data(ateAnterior)}{" "}
+                  {anterior.versao && "· v" + anterior.versao}
+                </b>
+                <p>{anterior.estado}</p>
+                {anterior.cobertura ? (
+                  ["Elegíveis", "Conciliadas", "Pendentes", "Canceladas", "Devolvidas"].map((k) => (
+                    <div className="flex justify-between gap-1" key={k}>
+                      <span>
+                        {k} · {anterior.cobertura![k].quantidade}
+                      </span>
+                      <b>{moeda(anterior.cobertura![k].valor)}</b>
+                    </div>
+                  ))
+                ) : (
+                  <p>
+                    {anterior.vendas} vendas · {moeda(anterior.receita)} · cobertura indisponível
+                  </p>
+                )}
+              </div>
               <button className="mt-3 font-bold text-teal-800" onClick={() => abrir("Pendentes")}>
                 Ver pendências ↗
               </button>

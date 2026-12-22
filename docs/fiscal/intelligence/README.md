@@ -41,3 +41,9 @@ Executar node --test --test-concurrency=1 scripts/*.test.mjs no PGlite e repetir
 Para repetir as telas, scripts/intelligence-visual.cjs requer a amostra acima já carregada, Chrome, Playwright, FISCAL_SENHA_FICTICIA e os serviços locais nas portas 3513 e 35553. As contas fictícias e segredos ficam fora do Git. [Resultados](resultados.txt).
 
 A migração 20270227 contém apenas uma função consultiva e privilégios de execução. Em reversão de laboratório, retirar o link e a rota e remover exclusivamente a função pública intelligence(date,date,text,text,int,text). Os resultados imutáveis da Fase 4.3 permanecem preservados.
+
+## Ensaio complementar com mil vendas por lote
+
+Preparado, ainda sem medição com a massa completa. Em cópia descartável local com dados exclusivamente fictícios, usar janela exclusiva e gerar 1.000 pedidos confirmados distintos com itens, saídas, alocações, finalidade, simulações vigentes e custos históricos disponíveis. Incluir lotes mistos e preservar a versão 4.3.2 depois da última alteração. Conferir os mil identificadores e a conciliação das quantidades por item. No Chrome do laboratório executar scripts/intelligence-visual.cjs com INTELLIGENCE_LOTES=1, INICIO_LOTES e FIM_LOTES em AAAA-MM-DD. O teste recusa a massa sem cobertura integral e exige detalhe por lote. Registrar separadamente a primeira medição e a mediana das três seguintes, do clique à renderização. Comparar com o intervalo sem versão sob a mesma carga local. Não usar a medição de novembro como resultado deste cenário.
+
+A comparação apresenta datas, situação e cobertura em quantidade e valor para as duas janelas. Indisponibilidade do período anterior não invalida os registros atuais.
