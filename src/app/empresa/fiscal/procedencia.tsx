@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { finalidades } from "./matriz";
 import { createClient } from "@/lib/supabase/client";
 
 const nomes = {
@@ -49,6 +50,7 @@ type Contexto = Evento & {
   saida: string;
   lote: string;
   finalidade: string;
+  finalidade_padrao: keyof typeof finalidades | null;
   fonte: string;
   procedencia: keyof typeof nomes;
   vigente: boolean;
@@ -364,7 +366,11 @@ export function Procedencia({
                       {!s.estorno && (
                         <details>
                           <summary className="cursor-pointer text-blue-800">
-                            {atual ? "Finalidade · " + atual.finalidade : "Finalidade pendente"}
+                            {atual?.finalidade_padrao
+                              ? "Finalidade · " + finalidades[atual.finalidade_padrao]
+                              : atual
+                                ? "Finalidade antiga · revise para a matriz"
+                                : "Finalidade pendente"}
                           </summary>
                           <form
                             className="mt-2 flex flex-wrap gap-2"
@@ -381,15 +387,19 @@ export function Procedencia({
                               });
                             }}
                           >
-                            <input
+                            <select
                               className={campo}
                               name="finalidade"
                               required
-                              minLength={3}
-                              maxLength={100}
-                              placeholder="Finalidade da operação"
                               aria-label="Finalidade da operação"
-                            />
+                            >
+                              <option value="">Selecione a finalidade</option>
+                              {Object.entries(finalidades).map(([key, label]) => (
+                                <option value={key} key={key}>
+                                  {label}
+                                </option>
+                              ))}
+                            </select>
                             <input
                               className={campo}
                               name="fonte"
