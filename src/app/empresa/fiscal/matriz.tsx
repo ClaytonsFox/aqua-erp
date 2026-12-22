@@ -44,6 +44,13 @@ type Historico = {
   }[];
 };
 type Resposta = {
+  registro: {
+    modo: string;
+    versao: number;
+    data_operacao: string | null;
+    data_referencia: string;
+    simulado_em: string;
+  };
   situacao: string;
   motivo: string | null;
   regime: string;
@@ -59,7 +66,7 @@ type Resposta = {
   }[];
 };
 const estados: Record<string, string> = {
-  aplicavel: "Aplicável",
+  aplicavel: "Referência encontrada",
   ausente: "Regra ausente",
   conflitante: "Conflito entre regras",
   pendente: "Pendente",
@@ -129,7 +136,10 @@ export function Simulador({
     avisar("");
     bloquear(true);
     try {
-      const { data, error } = await createClient().rpc("simular_matriz", { p });
+      const { data, error } = await createClient().rpc("registrar_consulta_fiscal", {
+        p,
+        p_modo: modo === "venda" ? "venda" : "hipotese",
+      });
       if (error) avisar(error.message);
       else definir(data);
     } catch {
@@ -146,7 +156,9 @@ export function Simulador({
       <h3 className="text-lg font-bold">Simulação documental</h3>
       <p>
         Selecione uma versão do estabelecimento e um tributo. Apenas regras aprovadas nesta matriz
-        participam da consulta. Não há cálculo ou gravação na operação.
+        participam da consulta. Cada consulta cria uma versão documental. Não há cálculo nem alteração da
+        operação. Os parâmetros informados são hipóteses de enquadramento, inclusive quando ligados a
+        vendas fictícias registradas no ERP.
       </p>
       <form
         onSubmit={simular}
@@ -178,10 +190,14 @@ export function Simulador({
               ))}
             </select>
           </label>
-          <label>
-            Data simulada
-            <input className={input} required type="date" name="data" />
-          </label>
+          {modo === "venda" ? (
+            <p>A data efetiva vem da venda. As evidências são as disponíveis no instante da consulta.</p>
+          ) : (
+            <label>
+              Data simulada
+              <input className={input} required type="date" name="data" />
+            </label>
+          )}
           <label>
             Produto simulado
             <select className={input} required onChange={(e) => carregar(e.target.value)}>
@@ -197,12 +213,13 @@ export function Simulador({
             Base da consulta
             <select className={input} value={modo} onChange={(e) => alternar(e.target.value)}>
               <option value="lote">Hipótese por lote</option>
-              <option value="saida">Saída registrada por item</option>
+              <option value="saida">Hipótese sobre uma saída</option>
+              <option value="venda">Venda registrada · data efetiva do ERP</option>
             </select>
           </label>
           <label>
             {modo === "lote" ? "Lote comercial" : "Saída e quantidade"}
-            <select className={input} key={modo} name={modo} required>
+            <select className={input} key={modo} name={modo === "lote" ? "lote" : "saida"} required>
               <option value="">Selecione</option>
               {modo === "lote"
                 ? historico?.lotes.map((l) => (
@@ -213,12 +230,14 @@ export function Simulador({
                         : (opcoesMatriz.procedencia[l.procedencia] ?? "Pendente")}
                     </option>
                   ))
-                : historico?.saidas.map((s) => (
-                    <option key={s.movimento} value={s.movimento}>
-                      Saída {s.ordem} · {s.numero ? "Venda " + s.numero : "Movimento"} · {s.data} ·{" "}
-                      {s.quantidade} {s.estorno ? "· Estornada" : ""}
-                    </option>
-                  ))}
+                : historico?.saidas
+                    .filter((s) => modo !== "venda" || s.numero !== null)
+                    .map((s) => (
+                      <option key={s.movimento} value={s.movimento}>
+                        Saída {s.ordem} · {s.numero ? "Venda " + s.numero : "Movimento"} · {s.data} ·{" "}
+                        {s.quantidade} {s.estorno ? "· Estornada" : ""}
+                      </option>
+                    ))}
             </select>
           </label>
           {Object.entries({
@@ -226,7 +245,12 @@ export function Simulador({
             destinatario: "Perfil do destinatário",
             finalidade: "Finalidade simulada",
           }).map(([k, label]) =>
-            k === "finalidade" && modo === "saida" ? (
+            k === "operacao" && modo === "venda" ? (
+              <label key={k}>
+                Operação
+                <input className={input} readOnly name="operacao" value="VENDA" />
+              </label>
+            ) : k === "finalidade" && modo !== "lote" ? (
               <p key={k}>
                 A finalidade é lida de cada alocação vigente. A comprovação comercial é verificada
                 separadamente.
@@ -267,12 +291,33 @@ export function Simulador({
               </label>
             );
           })}
-          <button className="btn btn-primary">{ocupado ? "Consultando…" : "Simular contexto"}</button>
+          <button className="btn btn-primary">
+            {ocupado
+              ? "Consultando…"
+              : modo === "venda"
+                ? "Registrar consulta da venda"
+                : "Registrar hipótese"}
+          </button>
         </fieldset>
       </form>
       {erro && <p role="alert">{erro}</p>}
       {resposta && (
         <div role="status" className="space-y-2 rounded-xl bg-slate-50 p-4 break-words">
+          <p className="font-bold">
+            {resposta.registro.modo === "venda"
+              ? "Venda registrada · análise documental"
+              : "Hipótese · sem efeito na operação"}{" "}
+            · Versão {resposta.registro.versao}
+          </p>
+          <p>
+            Data efetiva {resposta.registro.data_operacao ?? "sem vínculo"} · Referência{" "}
+            {resposta.registro.data_referencia} · Simulação{" "}
+            {new Date(resposta.registro.simulado_em).toLocaleString("pt-BR", {
+              timeZone: "America/Sao_Paulo",
+            })}{" "}
+            (São Paulo)
+          </p>
+          <p>Referência para revisão. Não certifica enquadramento ou valor de tributo.</p>
           <h4 className="font-bold">
             {estados[resposta.situacao]} · {resposta.regime} · {resposta.modalidade} {tributo?.codigo}
           </h4>
