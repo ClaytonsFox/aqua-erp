@@ -276,6 +276,10 @@ dados_dre_gerencial(current_date,current_date) dre`);
           const x = await painel();
           assert.equal(x.atual, false);
           assert.equal(x.mc, null);
+          const revisada = await ler();
+          const renovada = (await one(salvar, dia, revisada, dados)).r;
+          assert.notEqual(renovada, id);
+          assert.equal((await painel()).atual, true);
           assert.deepEqual(await lerId(), original);
         } finally {
           await db.exec("rollback");

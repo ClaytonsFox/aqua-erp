@@ -132,6 +132,7 @@ try {
       d["fixo" + i.item] = "1.00";
     }
   }
+  if (process.env.VISUAL53 === "1") { await db.exec("reset role"); for (const file of ["supabase/migrations/20270228_xml_compras.sql","supabase/migrations/20270301_conciliacao52.sql","supabase/migrations/20270303_conciliacao521.sql","scripts/laboratorio53.sql"]) await db.exec(readFileSync(file,"utf8")); await db.exec("set role authenticated"); }
   console.log("base validada", n, dia);
   if (n === 1000) await (await import("./visual52.mjs")).medir(db, dia, false);
   await one("select gravar_margens($1,$1,$2,$3)", dia, base, dados);
