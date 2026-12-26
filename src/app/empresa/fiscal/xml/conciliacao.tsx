@@ -401,6 +401,13 @@ export function Conciliacao({ hash }: { hash: string }) {
           Registrar revisão e reabrir
         </button>
       </div>
+      {e.aprovado &&
+        !taxa &&
+        !busy &&
+        typeof window !== "undefined" &&
+        ["localhost", "127.0.0.1"].includes(window.location.hostname) && (
+          <Receber key={hash + e.token} hash={hash} estado={e} />
+        )}
       <h4 className="font-bold">Histórico de decisões</h4>
       {e.historico.map((h) => (
         <div className="border-t border-slate-200 py-2" key={h.seq}>
@@ -416,6 +423,215 @@ export function Conciliacao({ hash }: { hash: string }) {
           </p>
         </div>
       ))}
+    </section>
+  );
+}
+
+type Previa53 = {
+  previa: string;
+  operacao?: string;
+  lotes?: { id: string }[];
+  linhas: {
+    produto: string;
+    lote: string;
+    antes: number;
+    depois: number;
+    un: string;
+    aquisicao: number;
+    medio_anterior: number;
+    medio_previsto: number;
+  }[];
+  compra: {
+    total: number;
+    documento: string;
+    entrada: string;
+    boletos: Estado["parcelas"];
+  };
+};
+const reais = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+});
+function Receber({ hash, estado }: { hash: string; estado: Estado }) {
+  const [plano, setPlano] = useState<Previa53>();
+  const [erro, avisar] = useState("");
+  const [busy, aguarde] = useState(false);
+  const [pedido, guardar] = useState<Record<string, unknown>>();
+  async function executar(
+    recebimento: Record<string, unknown>,
+    previa: string | null,
+  ) {
+    aguarde(true);
+    avisar("");
+    try {
+      const { data, error } = await createClient().rpc("receber53", {
+        p_hash: hash,
+        p_recebimento: recebimento,
+        p_previa: previa,
+      });
+      if (error) throw new Error(error.message);
+      guardar(recebimento);
+      setPlano(data);
+    } catch (ex) {
+      setPlano(undefined);
+      avisar(
+        ex instanceof Error
+          ? ex.message
+          : "Confira a conexão e consulte a compra antes de repetir.",
+      );
+    } finally {
+      aguarde(false);
+    }
+  }
+  return (
+    <section className="rounded-xl border border-teal-200 bg-white p-4 space-y-3">
+      <h4 className="font-bold text-teal-900">
+        Recebimento físico · laboratório descartável
+      </h4>
+      <p>
+        Somente revenda integral de terceiros. Confira os lotes e as duplicatas.
+        XSD e autenticidade pendentes.
+      </p>
+      {erro && (
+        <p role="alert" className="text-red-800">
+          {erro}
+        </p>
+      )}
+      {!plano ? (
+        <form
+          className="space-y-3"
+          onSubmit={(ev) => {
+            ev.preventDefault();
+            const f = new FormData(ev.currentTarget);
+            void executar(
+              {
+                token: estado.token,
+                entrada: f.get("entrada"),
+                situacao: f.get("situacao"),
+                destino: f.get("destino"),
+                motivo: f.get("motivo"),
+                parcelas_aprovadas: f.has("aceite"),
+                itens: estado.itens.map((i) => ({
+                  item: i.item,
+                  lote: f.get("lote" + i.item),
+                  quantidade: String(f.get("q" + i.item)).replace(",", "."),
+                })),
+              },
+              null,
+            );
+          }}
+        >
+          <fieldset disabled={busy} className="flex flex-wrap gap-3">
+            <label>
+              Entrada{" "}
+              <input required name="entrada" type="date" className={input} />
+            </label>
+            <select
+              required
+              aria-label="Situação"
+              name="situacao"
+              className={input}
+            >
+              <option value="">Situação</option>
+              <option value="integral">Integral</option>
+              <option>Parcial</option>
+              <option>Cancelamento</option>
+              <option>Devolução</option>
+            </select>
+            <select
+              required
+              aria-label="Destino"
+              name="destino"
+              className={input}
+            >
+              <option value="">Destino</option>
+              <option value="revenda">Revenda</option>
+              <option>Imobilizado</option>
+              <option>Consumo na produção</option>
+            </select>
+            {estado.itens.map((i) => (
+              <div key={i.item} className="flex flex-wrap gap-3 w-full">
+                <b>
+                  {i.vinculo?.produto.nome} · {i.vinculo?.produto.un}
+                </b>
+                <label>
+                  Recebido{" "}
+                  <input
+                    required
+                    inputMode="decimal"
+                    name={"q" + i.item}
+                    className={input}
+                  />
+                </label>
+                <label>
+                  Lote físico{" "}
+                  <input required name={"lote" + i.item} className={input} />
+                </label>
+              </div>
+            ))}
+            <label>
+              Registro da conferência{" "}
+              <input required name="motivo" minLength={5} className={input} />
+            </label>
+            <label>
+              <input required name="aceite" type="checkbox" /> Aprovo as
+              duplicatas documentadas e confirmo que não houve pagamento ou
+              evento posterior
+            </label>
+            <button className={button}>Conferir impactos</button>
+          </fieldset>
+        </form>
+      ) : (
+        <div className="space-y-2">
+          <b>
+            {plano.operacao
+              ? "Compra registrada no laboratório"
+              : "Prévia de entrada"}{" "}
+            · NF {plano.compra.documento} · {estado.parceiros[0]?.nome}
+          </b>
+          {plano.linhas.map((l) => (
+            <p key={l.produto + l.lote}>
+              {l.produto} · Lote {l.lote} · Saldo {l.antes} → {l.depois} {l.un}{" "}
+              · Aquisição {reais.format(l.aquisicao)} · Custo médio{" "}
+              {reais.format(l.medio_anterior)} →{" "}
+              {reais.format(l.medio_previsto)}
+            </p>
+          ))}
+          <p>
+            Estoque e obrigação com fornecedor ·{" "}
+            {reais.format(plano.compra.total)} · Sem baixa ou crédito fiscal
+          </p>
+          {plano.compra.boletos.map((b) => (
+            <p key={b.numero}>
+              Parcela {b.numero} · {b.vencimento} · R$ {br(b.valor)}
+            </p>
+          ))}
+          {plano.operacao ? (
+            <p>
+              Compra {plano.operacao} · Lotes internos{" "}
+              {plano.lotes?.map((l) => l.id).join(", ")}
+            </p>
+          ) : (
+            <>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setPlano(undefined)}
+              >
+                Voltar à conferência
+              </button>{" "}
+              <button
+                type="button"
+                className={button}
+                disabled={busy || !pedido}
+                onClick={() => pedido && executar(pedido, plano.previa)}
+              >
+                Confirmar compra fictícia
+              </button>
+            </>
+          )}
+        </div>
+      )}
     </section>
   );
 }
