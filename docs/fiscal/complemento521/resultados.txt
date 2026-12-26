@@ -1,0 +1,234 @@
+Laboratório reg521
+▶ 3.2 · composição e conciliação
+  ✔ acesso e parecer obrigatório (63.6267ms)
+  ✔ venda mista, componentes por tributo, reduções e créditos separados (87.0305ms)
+  ✔ compra hipotética de ração e revenda, ordem e reconciliação (73.1326ms)
+  ✔ entradas inválidas, contextos distintos e saldo sem comprovação (55.79ms)
+  ✔ versão, vigência, conflito, histórico e captura antiga (151.5969ms)
+  ✔ modelo vencido, percentuais e rateio com pesos distintos (91.4372ms)
+  ✔ duas revisões disputando o mesmo parecer anterior (755.141ms)
+  ✔ integridade operacional e financeira (22.0304ms)
+✔ 3.2 · composição e conciliação (30735.7319ms)
+▶ 3.3 · operações comerciais
+  ✔ permissões e fechamento das rotas manuais (13.7622ms)
+  ✔ venda de dois itens mantém preço e desconto, rateia apenas frete (90.2846ms)
+  ✔ compra registrada de ração e revenda com frete, desconto, seguro e despesas (25.5427ms)
+  ✔ alevino, juvenil, adulto, misto, filé interestadual, congelado, pendência (119.6354ms)
+  ✔ tempo de dez revalidações de uma venda de dois itens (264.5804ms)
+  ℹ 10 leituras com revalidação em 263 ms
+  ✔ dois administradores simulando a mesma operação (1043.5288ms)
+  ✔ regressão comercial e financeira (21.656ms)
+  ✔ cancelamento e devolução integral invalidam o histórico sem sobrescrever (81.7994ms)
+  ✔ divergência monetária em transação descartada e histórico protegido (15.4649ms)
+  ✔ regra ausente, componente desconhecido, aprovação e conflito (59.7306ms)
+✔ 3.3 · operações comerciais (7802.8829ms)
+✔ Boletos em 7, 15 e 21 dias com valores fixos e saldo automático (18.0774ms)
+✔ Mantém as datas mensais e distribui centavos sem perder o total (0.5199ms)
+✔ Valores fixos divergentes não são alterados silenciosamente (0.268ms)
+✔ Rateio de aquisição fecha inclusive em frações de centavo (1.5378ms)
+▶ 5.2 • Piracema fictícia
+  ✔ ração, fornecedor normalizado, XML aninhado, conversões e memória (59.8211ms)
+  ✔ concorrência em duas sessões e aprovação administrativa (328.3304ms)
+  ✔ duplicado, serialização em quarentena e revisão sem liberar (31.3891ms)
+  ✔ Alevinos para revenda (49.8558ms)
+  ✔ Filé congelado (48.3797ms)
+  ✔ Equipamentos (66.2441ms)
+  ✔ destinatário incorreto, pendências, crédito e centavos (64.0105ms)
+  ✔ propagação da quarentena e invalidação cadastral (86.957ms)
+  ✔ CPF e CNPJ, embalagens, centenas e sacos (18.1423ms)
+  ✔ pagamentos, tributos e simulação sem decisão (23.3248ms)
+  ✔ 5.2.1 · preservar parcelas individuais e ratear somente saldo (11.903ms)
+  ✔ 5.2.1 · embalagem fracionada, gramas, precisão e auditoria (21.0098ms)
+  ✔ 5.2.1 · emissores independentes e bloqueio de justificativa vazia (302.664ms)
+  ✔ perfis e invariantes (22.4668ms)
+✔ 5.2 • Piracema fictícia (9101.8602ms)
+▶ 4.1 · composição gerencial
+  ✔ origens, desperdício, mortalidade e conciliação dos lotes (2.1651ms)
+  ✔ classificação explícita sem alterar categoria (25.3288ms)
+  ✔ versão, segregação e duplicidade (41.5061ms)
+  ✔ aquisição com custo incorporado sem compensar créditos (39.8411ms)
+  ✔ procedência sem comprovação bloqueia resumo (5.1219ms)
+  ✔ perda não alocada e lote sem rendimento bloqueiam comparação (40.6186ms)
+  ✔ desempate estável em meio centavo e reconciliação (3.9831ms)
+  ✔ precisão e fatores explícitos por unidade (7.2075ms)
+  ✔ integridade de operações, perdas, custos, estoque, preços, margens, financeiro e DRE (21.0819ms)
+✔ 4.1 · composição gerencial (5772.4568ms)
+▶ Fiscal 1.0 em PostgreSQL descartável
+  ✔ compatibilidade não altera a função após 20270110 (3.6833ms)
+  ✔ RLS para operador, administrador inativo e anônimo (17.9826ms)
+  ✔ limites inclusivos, intervalo inválido e versão anterior preservada (13.4764ms)
+  ✔ pendências, fonte obrigatória, contexto e histórico auditável (125.2588ms)
+  ✔ operador não aprova, não altera vigência e não forja auditoria (15.0724ms)
+  ✔ compra, custo histórico, estoque, títulos, DRE e cancelamento (109.3518ms)
+  ▶ cartão gera repasses somente na aprovação e não duplica parcelas
+    ✔ reaplicar com recebimento existente preserva todos os títulos e o relatório (33.6794ms)
+  ✔ cartão gera repasses somente na aprovação e não duplica parcelas (78.7179ms)
+  ✔ 2.2 grupos, subgrupos e permissões (20.8561ms)
+  ✔ 2.2 lote atômico, vigência, validação separada e auditoria (64.1293ms)
+✔ Fiscal 1.0 em PostgreSQL descartável (14480.4274ms)
+▶ 2.4 · instalação vazia
+  ✔ segurança da captura, parecer e relatório (36.0401ms)
+  ✔ Tilápia (23.0058ms)
+  ✔ Lambari (15.4484ms)
+  ✔ Pacu (15.0437ms)
+  ✔ Tambacu (14.072ms)
+  ✔ Carpa-húngara (10.1352ms)
+  ✔ Outra espécie para revenda (9.2439ms)
+  ✔ Filé adquirido (9.3888ms)
+  ✔ Peixe congelado (7.9171ms)
+  ✔ Ração carnívoro (7.579ms)
+  ✔ Saldo sem prova (9.0268ms)
+  ✔ Cadastro incompleto (7.787ms)
+  ✔ data de hipótese, operação efetiva e horário de captura distintos (68.9691ms)
+  ✔ versões de evidências e detecção de alteração posterior (169.3037ms)
+  ✔ risco contábil, conflitos, pendências e regressão integral (298.8418ms)
+  ✔ devolução e cancelamento preservam a evidência anterior (250.7178ms)
+✔ 2.4 · instalação vazia (6540.1106ms)
+▶ 2.4 · atualização com operações anteriores
+  ✔ segurança da captura, parecer e relatório (24.2542ms)
+  ✔ Tilápia (14.9875ms)
+  ✔ Lambari (10.2511ms)
+  ✔ Pacu (12.9394ms)
+  ✔ Tambacu (11.3953ms)
+  ✔ Carpa-húngara (9.1118ms)
+  ✔ Outra espécie para revenda (7.6312ms)
+  ✔ Filé adquirido (8.8219ms)
+  ✔ Peixe congelado (7.248ms)
+  ✔ Ração carnívoro (7.824ms)
+  ✔ Saldo sem prova (6.9713ms)
+  ✔ Cadastro incompleto (5.3796ms)
+  ✔ data de hipótese, operação efetiva e horário de captura distintos (59.888ms)
+  ✔ versões de evidências e detecção de alteração posterior (149.3693ms)
+  ✔ risco contábil, conflitos, pendências e regressão integral (254.4981ms)
+  ✔ devolução e cancelamento preservam a evidência anterior (215.3255ms)
+✔ 2.4 · atualização com operações anteriores (4468.6343ms)
+▶ Fase 2.3 · matriz documental fictícia
+  ✔ regime e classificação não confirmados, devolução e abertura pendentes (25.3131ms)
+  ✔ aprovação explícita, fonte, auditoria e segregação (43.9165ms)
+  ✔ rações distintas, vigência inclusiva e nenhuma alíquota implícita (27.1087ms)
+  ✔ UF, município, operações, condição e classificação individual (62.2088ms)
+  ✔ finalidade registrada não comprova abertura mista (61.2783ms)
+  ✔ venda mista, finalidade legada, conflito de escopo e cancelamento (103.4124ms)
+✔ Fase 2.3 · matriz documental fictícia (3266.6019ms)
+▶ 3.1 · motor isolado
+  ✔ duas capturas simultâneas · read committed (588.5674ms)
+  ✔ duas capturas simultâneas · repeatable read (247.6128ms)
+  ✔ permissões e bloqueio sem cobertura (30.3232ms)
+  ✔ venda simples, zero confirmado e base ausente (52.8215ms)
+  ✔ venda mista, fração e arredondamento por tributo (68.2714ms)
+  ✔ documentação, conflitos, nulo, parecer, ausência e obsolescência (90.1246ms)
+  ✔ versões imutáveis e revisão exata (58.695ms)
+  ✔ precisão decimal, redução e diferimento (2.4325ms)
+  ✔ produtos, custos, preços, estoque, vendas, títulos, margens e DRE preservados (17.8869ms)
+✔ 3.1 · motor isolado (5571.4921ms)
+✔ O pico de falta de caixa permanece mesmo depois do repasse (3.9355ms)
+✔ Vencidos a pagar são imediatos e atrasos a receber exigem simulação (1.2185ms)
+✔ Prazos inclusivos na virada do ano e agenda além de 90 dias (1.4409ms)
+✔ pendências por data, sem duplicar versões e sem ocultar produtos sem cadastro (38.3724ms)
+▶ 4.2 · preços simulados
+  ✔ margem, markup e contribuição com custo de reposição documentado (72.8097ms)
+  ✔ alevino, juvenil, adulto, filé, congelado e ração com seleção explícita (165.7492ms)
+  ✔ parâmetros ausentes, duplicidade, faixas sobrepostas e descontos (258.3935ms)
+  ✔ conversões, precisão e segurança do histórico (1.01ms)
+  ✔ devolução integral libera só a saída original e invalida referência anterior (39.1001ms)
+  ✔ transferência com saída e entrada não duplica o saldo original (21.173ms)
+  ✔ precisão em meio centavo e conversão sem fator de milheiro (1.9706ms)
+  ✔ integridade de preços, custos, estoque, margens, perdas, financeiro e DRE (18.7539ms)
+✔ 4.2 · preços simulados (4646.5479ms)
+▶ Procedência 2.1 — dados fictícios
+  ✔ abertura pendente e acesso restrito inclusive às trilhas (15.9121ms)
+  ✔ compra documentada e produção com entrada e lote operacional (10.2264ms)
+  ✔ rejeita excesso, fração inválida, negativo, duplicação, outro produto e soma parcial (62.4586ms)
+  ✔ venda mista preserva custo, saldo e autoria por item (10.9736ms)
+  ✔ estorno conserva histórico sem liberar saldo retroativamente (54.0737ms)
+  ✔ duas sessões e lotes distintos não conciliam a mesma saída (244.3969ms)
+  ✔ estoque insuficiente mantém a venda e não cria quantidade fictícia (24.4099ms)
+  ✔ compra sem documento permanece pendente e não vira produção (13.3193ms)
+  ✔ regulariza abertura e compra, retifica e preserva os controles do ERP (74.1275ms)
+  ✔ retificação atômica, trilha, permissões e saldo histórico (72.5116ms)
+  ✔ retorno parcial manual explícito fica pendente e não libera a venda (15.352ms)
+  ✔ ajuste neutro, entrada, saída manual, perdas, mortalidade e exclusão (95.0359ms)
+  ✔ retificação respeita o pico de ocupação antes e depois da devolução integral (112.4433ms)
+  ✔ retificações simultâneas de saídas distintas · repeatable read (223.9199ms)
+  ✔ retificações simultâneas de saídas distintas · read committed (269.266ms)
+  ✔ ajuste direto autorizado de saldo não simula movimento do ERP (17.1426ms)
+  ✔ finalidade por fração, revisão e estorno preservam histórico sem impacto (110.5395ms)
+✔ Procedência 2.1 — dados fictícios (4797.3358ms)
+▶ 4.3 · rentabilidade
+  ✔ conciliação, produção fixa, revenda, lotes mistos, entrega e prejuízo (2.8544ms)
+  ✔ 4.4 · cobertura, ranking, comparação, filtros e precisão (482.0212ms)
+  ✔ 5.2.1 · prova privada, leitura idêntica e invalidação sem alterar o histórico (348.1248ms)
+  ✔ dois administradores disputando a mesma versão (2283.4334ms)
+  ✔ comparação documental por item e restrição temporal (599.7598ms)
+  ✔ volume, cancelamento, devolução e bloqueio de campos ausentes (3219.1804ms)
+✔ 4.3 · rentabilidade (12635.8253ms)
+ℹ 1000 cálculos de venda em 3215 ms
+▶ 5.1 · NF-e de compras em PostgreSQL descartável
+  ✔ bytes, BOM, hash, identidade, nfeProc, versão, nulos, extensões e valores exatos (10.7829ms)
+  ✔ duplicidade por bytes e chave divergente em quarentena (13.8743ms)
+  ✔ ausência de campos, chave e totais incoerentes (28.921ms)
+  ✔ XML malformado, entidades, instruções, profundidade, lote incompatível e limites (47.6894ms)
+  ✔ duas sessões com bytes idênticos e chaves conflitantes (235.6808ms)
+  ✔ operador, inativo, anônimo e acesso direto bloqueados (21.2523ms)
+✔ 5.1 · NF-e de compras em PostgreSQL descartável (3404.499ms)
+ℹ tests 156
+ℹ suites 0
+ℹ pass 156
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 119791.224
+Laboratório visual521
+▶ 5.2 • Piracema fictícia
+  ✔ ração, fornecedor normalizado, XML aninhado, conversões e memória (61.8776ms)
+  ✔ concorrência em duas sessões e aprovação administrativa (254.523ms)
+  ✔ duplicado, serialização em quarentena e revisão sem liberar (23722.0425ms)
+  ✔ Alevinos para revenda (87.1834ms)
+  ✔ Filé congelado (50.9894ms)
+  ✔ Equipamentos (51.8362ms)
+  ✔ destinatário incorreto, pendências, crédito e centavos (7570.9022ms)
+  ✔ propagação da quarentena e invalidação cadastral (207.5021ms)
+  ✔ CPF e CNPJ, embalagens, centenas e sacos (42.7226ms)
+  ✔ pagamentos, tributos e simulação sem decisão (32.4904ms)
+  ✔ 5.2.1 · preservar parcelas individuais e ratear somente saldo (13.7959ms)
+  ✔ 5.2.1 · embalagem fracionada, gramas, precisão e auditoria (36.4684ms)
+  ✔ 5.2.1 · emissores independentes e bloqueio de justificativa vazia (351.2179ms)
+  ✔ perfis e invariantes (795.5202ms)
+✔ 5.2 • Piracema fictícia (74187.1088ms)
+▶ 4.3 · rentabilidade
+  ✔ conciliação, produção fixa, revenda, lotes mistos, entrega e prejuízo (4.5472ms)
+  ✔ 4.4 · cobertura, ranking, comparação, filtros e precisão (572.6365ms)
+  ✔ 5.2.1 · prova privada, leitura idêntica e invalidação sem alterar o histórico (321.0783ms)
+  ✔ dois administradores disputando a mesma versão (3214.0972ms)
+  ✔ comparação documental por item e restrição temporal (802.1751ms)
+  ✔ volume, cancelamento, devolução e bloqueio de campos ausentes (6066.1247ms)
+✔ 4.3 · rentabilidade (21526.0875ms)
+ℹ 1000 cálculos de venda em 6061 ms
+ℹ tests 22
+ℹ suites 0
+ℹ pass 22
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 96842.9836
+Laboratório integrada521
+▶ 4.3 · rentabilidade
+  ✔ conciliação, produção fixa, revenda, lotes mistos, entrega e prejuízo (2.7331ms)
+  ✔ 4.4 · cobertura, ranking, comparação, filtros e precisão (480.5122ms)
+  ✔ 5.2.1 · prova privada, leitura idêntica e invalidação sem alterar o histórico (326.8409ms)
+  ✔ dois administradores disputando a mesma versão (1896.5567ms)
+  ✔ comparação documental por item e restrição temporal (537.4497ms)
+  ✔ volume, cancelamento, devolução e bloqueio de campos ausentes (3840.0007ms)
+✔ 4.3 · rentabilidade (13358.6544ms)
+ℹ 1000 cálculos de venda em 3836 ms
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 13672.0835
+8 verificações XSD sintético OK

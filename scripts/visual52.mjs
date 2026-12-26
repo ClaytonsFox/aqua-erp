@@ -3,7 +3,7 @@ import fs from "node:fs";
 import assert from "node:assert/strict";
 import ts from "typescript";
 const require = createRequire(import.meta.url);
-const dir = "docs/fiscal/conciliacao/";
+const dir = "docs/fiscal/complemento521/";
 export async function tela(file, props, rpc, fn) {
   const browser = await require("playwright").chromium.launch({
     channel: "chrome",
@@ -70,6 +70,12 @@ export async function tela(file, props, rpc, fn) {
 }
 export async function medir(db, dia, com = true) {
   const tempos = [];
+  const quantil = (xs, q) => {
+    const a = xs.slice(1).sort((a, b) => a - b);
+    return q === 0.5 && a.length % 2 === 0
+      ? (a[a.length / 2 - 1] + a[a.length / 2]) / 2
+      : a[Math.ceil(q * a.length) - 1];
+  };
   await tela(
     "intelligence/painel",
     { hoje: "2020-01-01" },
@@ -106,7 +112,7 @@ export async function medir(db, dia, com = true) {
         assert.equal(await c.locator("[role=alert]").count(), 0);
       };
       await wait();
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < (com ? 21 : 4); i++) {
         for (const name of ["de", "ate"])
           await c.locator("input[name=" + name + "]").fill(dia);
         const resposta = p.waitForResponse(
@@ -130,7 +136,9 @@ export async function medir(db, dia, com = true) {
         com ? "Detalhada" : "Controle",
         tempos,
         "mediana",
-        tempos.slice(1).sort((a, b) => a - b)[1],
+        quantil(tempos, 0.5),
+        "p95",
+        quantil(tempos, 0.95),
       );
       if (com) {
         await c

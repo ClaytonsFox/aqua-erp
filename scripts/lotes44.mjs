@@ -53,6 +53,15 @@ try {
         "utf8",
       ),
     );
+  await db.exec(
+    readFileSync(
+      new URL(
+        "../supabase/migrations/20270302_indicadores521.sql",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  );
   const { id } = await one("select id from usuarios order by email");
   await db.query("select set_config('request.jwt.claim.sub',$1,false)", [id]);
   const c = cenarios[1],
@@ -132,6 +141,22 @@ try {
   );
   console.log(r.atual, r.cobertura.Conciliadas);
   assert.equal(r.cobertura.Conciliadas.quantidade, n);
+  await db.exec("reset role");
+  const prova = await one(
+    "select assinatura=private.assinatura521() ok from private.provas521",
+  );
+  assert.ok(prova.ok);
+  for (const sql of [
+    "select private.assinatura521()",
+    "select intelligence($1,$1)",
+  ]) {
+    const plano = await db.query(
+      "explain(analyze,buffers,format json) " + sql,
+      sql.includes("$1") ? [dia] : [],
+    );
+    console.log("perfil", sql, JSON.stringify(plano.rows[0]["QUERY PLAN"]));
+  }
+  await db.exec("set role authenticated");
   if (n === 1000) await (await import("./visual52.mjs")).medir(db, dia);
 } finally {
   await db.close();

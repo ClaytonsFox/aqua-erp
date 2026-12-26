@@ -114,6 +114,18 @@ dados_dre_gerencial(current_date,current_date) dre`);
   await db.exec(
     readFileSync(new URL("../supabase/migrations/20270227_intelligence.sql", import.meta.url), "utf8"),
   );
+  if (db.nativo) {
+    for (const arquivo of [
+      "20270228_xml_compras",
+      "20270301_conciliacao52",
+      "20270302_indicadores521",
+      "20270303_conciliacao521",
+    ]) {
+      await db.exec(
+        readFileSync(new URL("../supabase/migrations/" + arquivo + ".sql", import.meta.url), "utf8"),
+      );
+    }
+  }
   const painel = async (grupo = "produto", busca = "", pg = 0, lista = "Vendas") =>
     (await one("select intelligence($1,$1,$2,$3,$4,$5) r", dia, grupo, busca, pg, lista)).r;
   const antes = await controles();
@@ -221,6 +233,57 @@ dados_dre_gerencial(current_date,current_date) dre`);
     await assert.rejects(painel("invalido"), /Filtros/);
     await assert.rejects(painel("produto", "", -1), /Filtros/);
   });
+  if (db.nativo)
+    await t.test(
+      "5.2.1 · prova privada, leitura idêntica e invalidação sem alterar o histórico",
+      async () => {
+        const referencia = await painel();
+        const { exemplo } = await import("./xml-ficticio.mjs");
+        const nota = await one(
+          "select importar_xml51('integrada.xml',$1) r",
+          Buffer.from(exemplo(581)).toString("base64"),
+        );
+        const leitura = await one("select conciliar52($1) r", nota.r.hash);
+        assert.equal(leitura.r.apto_real, false);
+        assert.equal(leitura.r.definitivo, false);
+        assert.deepEqual(await painel(), referencia);
+        await assert.rejects(q("select private.assinatura521()"), /permission/);
+        await assert.rejects(q("select * from private.provas521"), /permission/);
+        await db.exec("reset role");
+        assert.equal(
+          (
+            await one(
+              "select assinatura=private.assinatura521() atual from private.provas521 where captura=$1",
+              id,
+            )
+          ).atual,
+          true,
+        );
+        await assert.rejects(db.exec("delete from private.provas521"));
+        await db.exec("begin");
+        try {
+          await q("update produtos set nome=nome||' revisão fictícia' where id=$1", cenarios[1].produto);
+          assert.equal(
+            (
+              await one(
+                "select assinatura=private.assinatura521() atual from private.provas521 where captura=$1",
+                id,
+              )
+            ).atual,
+            false,
+          );
+          await login(admin);
+          const x = await painel();
+          assert.equal(x.atual, false);
+          assert.equal(x.mc, null);
+          assert.deepEqual(await lerId(), original);
+        } finally {
+          await db.exec("rollback");
+        }
+        await login(admin);
+        assert.deepEqual(await painel(), referencia);
+      },
+    );
   const inicial = await ler();
   if (db.sessao)
     await t.test("dois administradores disputando a mesma versão", async () => {
