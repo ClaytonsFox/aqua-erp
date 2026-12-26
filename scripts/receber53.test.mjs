@@ -108,31 +108,70 @@ test(
       };
       return { hash, r, e };
     }
-    await t.test("dois produtos, dois lotes e frete conciliado por item", async () => {
-      let xml = exemplo(529, "Ração fictícia")
-        .replace("</ide>", "<finNFe>1</finNFe></ide>");
-      const segundo = xml.match(/<det [\s\S]*?<\/det>/)[0]
-        .replace('nItem="1"', 'nItem="2"')
-        .replace("HML-01", "HML-02")
-        .replace("Ração fictícia", "Filé congelado");
-      xml = xml.replace("<total>", segundo + "<total>")
-        .replace("<ICMSTot><vProd>25.00</vProd><vFrete>1.00</vFrete><vNF>26.00", "<ICMSTot><vProd>50.00</vProd><vFrete>2.00</vFrete><vNF>52.00")
-        .replace("</total>", "</total><cobr><dup><nDup>1</nDup><dVenc>2027-01-05</dVenc><vDup>52.00</vDup></dup></cobr>");
-      const { hash } = await importar(xml);
-      let e = await ler(hash);
-      e = await ler(hash, vincular(e, "Ração fictícia", "1"));
-      e = await ler(hash, vincular(e, "Filé congelado", "1", "2"));
-      e = await ler(hash, decidir(e));
-      const r = {
-        token: e.token, entrada: "2026-12-24", situacao: "integral",
-        destino: "revenda", parcelas_aprovadas: true, motivo: "Dois lotes fictícios",
-        itens: ["1", "2"].map(item => ({item, quantidade: "2.5", lote: "HML-529-" + item}))
-      };
-      const plano = await call(hash, r);
-      const final = await call(hash, r, plano.previa);
-      assert.equal(new Set(final.lotes.map(l => l.id)).size, 2);
-      assert.deepEqual(final.lotes.map(l => l.custo), [26, 26]);
-      assert.equal(final.titulos[0].valor, 52);
+    await t.test(
+      "dois produtos, dois lotes e frete conciliado por item",
+      async () => {
+        let xml = exemplo(529, "Ração fictícia").replace(
+          "</ide>",
+          "<finNFe>1</finNFe></ide>",
+        );
+        const segundo = xml
+          .match(/<det [\s\S]*?<\/det>/)[0]
+          .replace('nItem="1"', 'nItem="2"')
+          .replace("HML-01", "HML-02")
+          .replace("Ração fictícia", "Filé congelado");
+        xml = xml
+          .replace("<total>", segundo + "<total>")
+          .replace(
+            "<ICMSTot><vProd>25.00</vProd><vFrete>1.00</vFrete><vNF>26.00",
+            "<ICMSTot><vProd>50.00</vProd><vFrete>2.00</vFrete><vNF>52.00",
+          )
+          .replace(
+            "</total>",
+            "</total><cobr><dup><nDup>1</nDup><dVenc>2027-01-05</dVenc><vDup>52.00</vDup></dup></cobr>",
+          );
+        const { hash } = await importar(xml);
+        let e = await ler(hash);
+        e = await ler(hash, vincular(e, "Ração fictícia", "1"));
+        e = await ler(hash, vincular(e, "Filé congelado", "1", "2"));
+        e = await ler(hash, decidir(e));
+        const r = {
+          token: e.token,
+          entrada: "2026-12-24",
+          situacao: "integral",
+          destino: "revenda",
+          parcelas_aprovadas: true,
+          motivo: "Dois lotes fictícios",
+          itens: ["1", "2"].map((item) => ({
+            item,
+            quantidade: "2.5",
+            lote: "HML-529-" + item,
+          })),
+        };
+        const plano = await call(hash, r);
+        const final = await call(hash, r, plano.previa);
+        assert.equal(new Set(final.lotes.map((l) => l.id)).size, 2);
+        assert.deepEqual(
+          final.lotes.map((l) => l.custo),
+          [26, 26],
+        );
+        assert.equal(final.titulos[0].valor, 52);
+      },
+    );
+    await (
+      await import("./casos531.mjs")
+    ).complementos({
+      t,
+      db,
+      q,
+      login,
+      ler,
+      decidir,
+      vincular,
+      importar,
+      call,
+      snapshot,
+      preparar,
     });
     const { hash: h, r } = await preparar(530, "Ração fictícia");
     const antes = await snapshot();
@@ -273,13 +312,13 @@ test(
             const confirmar = page.getByText("Confirmar compra fictícia");
             await confirmar.waitFor();
             await page.screenshot({
-              path: "docs/fiscal/lancamentos53/previa.png",
+              path: "docs/fiscal/complemento531/previa.png",
               fullPage: true,
             });
             await confirmar.click();
             await page.getByText(/Compra registrada no laboratório/).waitFor();
             await page.screenshot({
-              path: "docs/fiscal/lancamentos53/recibo.png",
+              path: "docs/fiscal/complemento531/recibo.png",
               fullPage: true,
             });
           },

@@ -428,10 +428,14 @@ export function Conciliacao({ hash }: { hash: string }) {
 }
 
 type Previa53 = {
+  identidade: { modelo: number; serie: number; emitente: string };
   previa: string;
   operacao?: string;
   lotes?: { id: string }[];
   linhas: {
+    item: string;
+    unitario_nota: string;
+    unitario_lote: string;
     produto: string;
     lote: string;
     antes: number;
@@ -452,7 +456,10 @@ const reais = new Intl.NumberFormat("pt-BR", {
   style: "currency",
   currency: "BRL",
 });
+const unitario = (valor: string) =>
+  "R$ " + valor.replace(/(\.\d{2,}?)0+$/, "$1").replace(".", ",");
 function Receber({ hash, estado }: { hash: string; estado: Estado }) {
+  const [contagem, definir] = useState<Record<string, number>>({});
   const [plano, setPlano] = useState<Previa53>();
   const [erro, avisar] = useState("");
   const [busy, aguarde] = useState(false);
@@ -513,8 +520,13 @@ function Receber({ hash, estado }: { hash: string; estado: Estado }) {
                 parcelas_aprovadas: f.has("aceite"),
                 itens: estado.itens.map((i) => ({
                   item: i.item,
-                  lote: f.get("lote" + i.item),
-                  quantidade: String(f.get("q" + i.item)).replace(",", "."),
+                  lotes: f.getAll("lote" + i.item).map((lote, n) => ({
+                    lote,
+                    quantidade: String(f.getAll("q" + i.item)[n]).replace(
+                      ",",
+                      ".",
+                    ),
+                  })),
                 })),
               },
               null,
@@ -552,21 +564,52 @@ function Receber({ hash, estado }: { hash: string; estado: Estado }) {
             {estado.itens.map((i) => (
               <div key={i.item} className="flex flex-wrap gap-3 w-full">
                 <b>
-                  {i.vinculo?.produto.nome} · {i.vinculo?.produto.un}
+                  Item {i.item} · {i.vinculo?.produto.nome} · Esperado{" "}
+                  {br(i.convertida)} {i.vinculo?.produto.un}
                 </b>
-                <label>
-                  Recebido{" "}
-                  <input
-                    required
-                    inputMode="decimal"
-                    name={"q" + i.item}
-                    className={input}
-                  />
-                </label>
-                <label>
-                  Lote físico{" "}
-                  <input required name={"lote" + i.item} className={input} />
-                </label>
+                {Array.from({ length: contagem[i.item] ?? 1 }, (_, n) => (
+                  <div key={n} className="flex flex-wrap gap-3 w-full">
+                    <label>
+                      Recebido{" "}
+                      <input
+                        required
+                        inputMode="decimal"
+                        name={"q" + i.item}
+                        className={input}
+                      />
+                    </label>
+                    <label>
+                      Lote físico{" "}
+                      <input
+                        required
+                        name={"lote" + i.item}
+                        className={input}
+                      />
+                    </label>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  disabled={(contagem[i.item] ?? 1) >= 100}
+                  onClick={() =>
+                    definir({
+                      ...contagem,
+                      [i.item]: (contagem[i.item] ?? 1) + 1,
+                    })
+                  }
+                >
+                  Adicionar lote
+                </button>
+                {contagem[i.item] > 1 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      definir({ ...contagem, [i.item]: contagem[i.item] - 1 })
+                    }
+                  >
+                    Remover último lote
+                  </button>
+                )}
               </div>
             ))}
             <label>
@@ -587,14 +630,18 @@ function Receber({ hash, estado }: { hash: string; estado: Estado }) {
             {plano.operacao
               ? "Compra registrada no laboratório"
               : "Prévia de entrada"}{" "}
-            · NF {plano.compra.documento} · {estado.parceiros[0]?.nome}
+            · NF {plano.compra.documento} · Modelo {plano.identidade.modelo} ·
+            Série {plano.identidade.serie} · {estado.parceiros[0]?.nome} ·{" "}
+            {plano.identidade.emitente}
           </b>
           {plano.linhas.map((l) => (
-            <p key={l.produto + l.lote}>
-              {l.produto} · Lote {l.lote} · Saldo {l.antes} → {l.depois} {l.un}{" "}
-              · Aquisição {reais.format(l.aquisicao)} · Custo médio{" "}
-              {reais.format(l.medio_anterior)} →{" "}
-              {reais.format(l.medio_previsto)}
+            <p key={l.item + "/" + l.lote}>
+              Item {l.item} · Unitário da nota {unitario(l.unitario_nota)} ·
+              Unitário do lote {unitario(l.unitario_lote)} · {l.produto} · Lote{" "}
+              {l.lote} · Saldo {l.antes} → {l.depois} {l.un} · Aquisição{" "}
+              {reais.format(l.aquisicao)} · Custo médio{" "}
+              {unitario(String(l.medio_anterior))} →{" "}
+              {unitario(String(l.medio_previsto))}
             </p>
           ))}
           <p>

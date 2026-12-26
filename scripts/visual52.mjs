@@ -3,7 +3,7 @@ import fs from "node:fs";
 import assert from "node:assert/strict";
 import ts from "typescript";
 const require = createRequire(import.meta.url);
-const dir = process.env.VISUAL53 === "1" ? "docs/fiscal/lancamentos53/" : "docs/fiscal/complemento521/";
+const dir = process.env.VISUAL53 === "1" ? "docs/fiscal/complemento531/" : "docs/fiscal/complemento521/";
 export async function tela(file, props, rpc, fn) {
   const browser = await require("playwright").chromium.launch({
     channel: "chrome",

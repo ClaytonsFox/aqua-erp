@@ -1,0 +1,49 @@
+amostra 0
+amostra 100
+amostra 200
+amostra 300
+amostra 400
+amostra 500
+amostra 600
+amostra 700
+amostra 800
+amostra 900
+simulações
+base validada 1000 2026-12-27
+RPC ms 17 2140
+RPC ms 11 2140
+RPC ms 16 2140
+RPC ms 13 2140
+Controle [ 172, 139, 97, 101 ] mediana 101 p95 139
+true { valor: '40000.00', quantidade: 1000 }
+perfil select private.assinatura521() [{"Plan":{"Node Type":"Result","Parallel Aware":false,"Async Capable":false,"Startup Cost":0,"Total Cost":0.26,"Plan Rows":1,"Plan Width":32,"Actual Startup Time":520.071,"Actual Total Time":520.072,"Actual Rows":1,"Actual Loops":1,"Shared Hit Blocks":6647,"Shared Read Blocks":0,"Shared Dirtied Blocks":0,"Shared Written Blocks":0,"Local Hit Blocks":0,"Local Read Blocks":0,"Local Dirtied Blocks":0,"Local Written Blocks":0,"Temp Read Blocks":869,"Temp Written Blocks":870},"Planning":{"Shared Hit Blocks":0,"Shared Read Blocks":0,"Shared Dirtied Blocks":0,"Shared Written Blocks":0,"Local Hit Blocks":0,"Local Read Blocks":0,"Local Dirtied Blocks":0,"Local Written Blocks":0,"Temp Read Blocks":0,"Temp Written Blocks":0},"Planning Time":0.015,"Triggers":[],"Execution Time":520.834}]
+perfil select intelligence($1,$1) [{"Plan":{"Node Type":"Result","Parallel Aware":false,"Async Capable":false,"Startup Cost":0,"Total Cost":0.26,"Plan Rows":1,"Plan Width":32,"Actual Startup Time":1627.046,"Actual Total Time":1627.047,"Actual Rows":1,"Actual Loops":1,"Shared Hit Blocks":13571,"Shared Read Blocks":0,"Shared Dirtied Blocks":0,"Shared Written Blocks":0,"Local Hit Blocks":0,"Local Read Blocks":0,"Local Dirtied Blocks":0,"Local Written Blocks":0,"Temp Read Blocks":1738,"Temp Written Blocks":1740},"Planning":{"Shared Hit Blocks":0,"Shared Read Blocks":0,"Shared Dirtied Blocks":0,"Shared Written Blocks":0,"Local Hit Blocks":0,"Local Read Blocks":0,"Local Dirtied Blocks":0,"Local Written Blocks":0,"Temp Read Blocks":0,"Temp Written Blocks":0},"Planning Time":0.041,"Triggers":[],"Execution Time":1627.061}]
+RPC ms 1575 2882
+RPC ms 1061 2882
+RPC ms 1064 2882
+RPC ms 1122 2882
+RPC ms 1150 2882
+RPC ms 511 2882
+RPC ms 522 2882
+RPC ms 538 2882
+RPC ms 870 2882
+RPC ms 748 2882
+RPC ms 798 2882
+RPC ms 830 2882
+RPC ms 525 2882
+RPC ms 514 2882
+RPC ms 597 2882
+RPC ms 517 2882
+RPC ms 551 2882
+RPC ms 488 2882
+RPC ms 655 2882
+RPC ms 818 2882
+RPC ms 761 2882
+Detalhada [
+  1720, 1145, 1183, 1200, 1248,
+   603,  600,  620,  953,  834,
+   877,  912,  637,  636,  686,
+   602,  638,  571,  739, 1004,
+   870
+] mediana 786.5 p95 1200
+RPC ms 815 3866
