@@ -27,7 +27,16 @@ try {
  Assert-Bloqueio52 (Test-Pacote52)
  $schema.Replace('<xs:element',"<xs:include schemaLocation='ausente.xsd'/><xs:element")|Set-Content $file
  Assert-Bloqueio52 (Test-Pacote52)
- '5 verificações XSD sintético OK'
+ $schema.Replace('<xs:element',"<xs:include schemaLocation='https://externo.invalid/x.xsd'/><xs:element")|Set-Content $file
+ Assert-Bloqueio52 (Test-Pacote52)
+ ("<!DOCTYPE schema>"+$schema)|Set-Content $file
+ Assert-Bloqueio52 (Test-Pacote52)
+ $schema|Set-Content $file
+ $hash=Test-Pacote52
+ $negado=$false
+ try{& "$PSScriptRoot/validar-xsd52.ps1" $dir $hash $xml -PacoteNFe|Out-Null}catch{$negado=$true}
+ if(!$negado){throw 'Pacote sintético indevidamente aceito'}
+ '8 verificações XSD sintético OK'
 } finally {
  foreach ($p in @($xml,$file,$manifest)){if(Test-Path -LiteralPath $p){Remove-Item -LiteralPath $p}}
  Remove-Item -LiteralPath $dir

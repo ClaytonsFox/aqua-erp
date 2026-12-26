@@ -17,7 +17,11 @@ test(
     await bancoFiscal(db, true);
     await concluirMigracoes(db, true);
     await dadosFicticios(db);
-    for (const f of ["20270228_xml_compras", "20270301_conciliacao52"])
+    for (const f of [
+      "20270228_xml_compras",
+      "20270301_conciliacao52",
+      "20270303_conciliacao521",
+    ])
       await db.exec(
         readFileSync(
           new URL("../supabase/migrations/" + f + ".sql", import.meta.url),
@@ -146,13 +150,18 @@ test(
     for (const [n, nome, u, f, qt] of [
       [522, "Alevinos para revenda", "MIL", "1000", 2500],
       [523, "Filé congelado", "KG", "1", 2.5],
-      [524, "Equipamentos", "CX", "4", 10],
+      [524, "Equipamentos", "CX", "4", 8],
     ]) {
       await t.test(nome, async () => {
         const { hash } = await importar(
           exemplo(n, nome)
             .replace("HML-01", "ITEM-" + n)
-            .replace("<uCom>KG", "<uCom>" + u),
+            .replace("<uCom>KG", "<uCom>" + u)
+            .replace("2.5000", u === "CX" ? "2.0000" : "2.5000")
+            .replace(
+              "10.00</vUnCom>",
+              u === "CX" ? "12.50</vUnCom>" : "10.00</vUnCom>",
+            ),
         );
         const a = await ler(hash);
         const b = await ler(hash, vincular(a, nome, f));
@@ -199,7 +208,7 @@ test(
         assert.equal(b.completo, false);
         assert.deepEqual(
           b.itens.map((i) => Number(i.rateio.frete)),
-          [0.51, 0.5],
+          [1, 0.01],
         );
         await assert.rejects(ler(hash, decidir(b)), /bloqueada/);
         if (process.env.VISUAL52 === "1")
@@ -279,6 +288,105 @@ test(
         /bloqueada/,
       );
     });
+    await t.test(
+      "5.2.1 · preservar parcelas individuais e ratear somente saldo",
+      async () => {
+        await db.exec("reset role");
+        const ratear = async (frete, parcelas) =>
+          (
+            await q(
+              "select private.ratear521($1) r",
+              JSON.stringify({
+                problemas: [],
+                frete,
+                itens: parcelas.map((f, i) => ({
+                  item: String(i + 1),
+                  incluir: "1",
+                  valor: "25.00",
+                  frete: f,
+                })),
+              }),
+            )
+          )[0].r;
+        for (const [frete, parcelas, esperado] of [
+          ["1.01", ["1.00", "0.01"], [1, 0.01]],
+          ["1.01", [null, null], [0.51, 0.5]],
+          ["1.01", ["0.00", null, null], [0, 0.51, 0.5]],
+          ["1.01", ["0.91", null], [0.91, 0.1]],
+        ]) {
+          const r = await ratear(frete, parcelas);
+          assert.deepEqual(
+            Object.values(r.partes).map((x) => Number(x.frete)),
+            esperado,
+          );
+          assert.equal(r.partes[1].seguro, null);
+        }
+        assert.equal((await ratear("0.10", ["0.20", null])).partes, undefined);
+        assert.ok((await ratear(null, ["0.20", null])).avisos.length);
+        await login(0);
+      },
+    );
+    await t.test(
+      "5.2.1 · embalagem fracionada, gramas, precisão e auditoria",
+      async () => {
+        const { hash } = await importar(
+          exemplo(561, "Caixa")
+            .replace("HML-01", "CX561")
+            .replace("<uCom>KG", "<uCom>CX"),
+        );
+        await assert.rejects(
+          ler(hash, vincular(await ler(hash), "Equipamentos", "4")),
+          /fracionada/,
+        );
+        await db.exec("reset role");
+        assert.equal(
+          (await q("select private.fator52('G','kg',0.001) ok"))[0].ok,
+          true,
+        );
+        assert.equal(
+          (await q("select private.fator52('EMB','kg',0.0001) ok"))[0].ok,
+          false,
+        );
+        assert.ok(
+          (
+            await q(
+              "select 1 from private.revisoes52 where evidencia->>'hash_xml'=$1 and evidencia->>'empresa_id'='1'",
+              h,
+            )
+          ).length,
+        );
+        await assert.rejects(db.exec("delete from private.revisoes52"));
+        await login(0);
+        await assert.rejects(q("select * from private.revisoes52"));
+      },
+    );
+    await t.test(
+      "5.2.1 · emissores independentes e bloqueio de justificativa vazia",
+      async () => {
+        const a = await importar(exemplo(571));
+        const b = await importar(
+          exemplo(572).replaceAll("00000000000000", "33333333333333"),
+        );
+        const antesA = await ler(a.hash),
+          antesB = await ler(b.hash);
+        await assert.rejects(
+          ler(a.hash, decidir(antesA, "anotar", { motivo: "      " })),
+          /Justificativa/,
+        );
+        const c = await db.sessao();
+        try {
+          await login(0, c);
+          await db.exec("begin");
+          await ler(a.hash, decidir(antesA, "anotar"));
+          await c.query("set lock_timeout='2s'");
+          const revisao = await ler(b.hash, decidir(antesB, "anotar"), c);
+          assert.equal(revisao.historico[0].acao, "anotar");
+        } finally {
+          await db.exec("rollback");
+          await c.end();
+        }
+      },
+    );
     await t.test("perfis e invariantes", async () => {
       assert.deepEqual(await snapshot(), antes);
       for (const n of [1, 2]) {

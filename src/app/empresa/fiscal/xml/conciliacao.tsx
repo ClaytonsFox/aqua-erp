@@ -24,7 +24,7 @@ type Item = {
   xml: string;
   erro: string | null;
   vinculo: { produto: Produto; fator: string } | null;
-  rateio: Record<string, string> | null;
+  rateio: Record<string, string | null> | null;
   convertida: string | null;
   custo: string | null;
   por_unidade: string | null;
@@ -306,7 +306,11 @@ export function Conciliacao({ hash }: { hash: string }) {
             <p>
               Rateio ·{" "}
               {Object.entries(x.rateio)
-                .map(([k, v]) => k + " " + br(v))
+                .filter(([k]) => !k.startsWith("fonte_"))
+                .map(
+                  ([k, v]) =>
+                    k + " " + br(v) + " (" + x.rateio?.["fonte_" + k] + ")",
+                )
                 .join(" / ")}
             </p>
           )}
@@ -365,7 +369,7 @@ export function Conciliacao({ hash }: { hash: string }) {
                   name="fator"
                   aria-label="Fator"
                   required
-                  placeholder="Fator de conversão"
+                  placeholder="Fator por unidade do XML"
                 />
                 <button className={button} disabled={!ok}>
                   Registrar versão
